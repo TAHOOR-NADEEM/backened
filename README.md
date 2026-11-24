@@ -8,6 +8,23 @@ REST API for **Cipher**, a women's safety Android app disguised as a calculator,
 
 ---
 
+## Branches
+
+| Branch | Contains |
+|---|---|
+| `production` (default) | Final, tested code only. Never commit to it directly. |
+| `development` | Ongoing work. All changes go here first. |
+
+**Release:** when `development` is final and `npm test` passes, run:
+```powershell
+git checkout production
+git merge --ff-only development
+git push
+git checkout development
+```
+
+---
+
 ## 1. Setup on Windows
 
 ### Install once

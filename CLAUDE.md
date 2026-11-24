@@ -2,6 +2,12 @@
 
 Backend for **Cipher**, a women's safety Android app (React Native) disguised as a calculator, plus an Admin/NGO web portal.
 
+## Git branches (GitHub: TAHOOR-NADEEM/Cipher_backend, private)
+- **`development`**: all ongoing work. Commit here (after `npm test` passes).
+- **`production`**: always the final, working code (default branch). **Never commit to it directly.** Update it only when the user says the work is final: run `npm test` on `development`, then fast-forward `production` to it (`git checkout production && git merge --ff-only development && git push`), then switch back to `development`.
+- Never commit `.env`, `node_modules/` or `uploads/` (all in `.gitignore`). Check that no secret from `.env` is in a staged file before every push.
+- Commit or push only when the user asks.
+
 ## The contract
 - **The API spec is `docs/api-spec.pdf`. It is the source of truth.** The frontend is already built against it, so every path, field name, status code and `error.code` must match it exactly.
 - **Never change the API contract** (paths, request/response fields, status codes, error codes) without asking the user first. If the spec looks wrong or ambiguous, ask; don't "fix" it silently.
