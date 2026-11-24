@@ -1,0 +1,87 @@
+<!doctype html>
+<!--
+  TEMPORARY password reset page, served by the backend at GET /reset-password
+  until the Admin/NGO web portal exists. The portal will host its own page at
+  WEB_RESET_URL; then delete src/public/reset-password and src/routes/resetPage.routes.js.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Reset password - Cipher</title>
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #f4f2f8; color: #1d1b22; padding: 16px;
+    }
+    main { width: 100%; max-width: 400px; background: #fff; border-radius: 12px; padding: 28px 24px;
+           box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+    h1 { font-size: 1.35rem; margin: 0 0 6px; }
+    p { margin: 0 0 16px; line-height: 1.45; }
+    .muted { color: #5f5a6b; font-size: .92rem; }
+    label { display: block; font-weight: 600; font-size: .9rem; margin: 14px 0 6px; }
+    input { width: 100%; padding: 11px 12px; font-size: 1rem; border: 1px solid #c9c4d4;
+            border-radius: 8px; background: inherit; color: inherit; }
+    input:focus { outline: 2px solid #6b3fd4; outline-offset: 1px; }
+    .field-error { color: #b3261e; font-size: .85rem; margin-top: 6px; min-height: 1em; }
+    button { margin-top: 20px; width: 100%; padding: 12px; font-size: 1rem; font-weight: 600;
+             border: 0; border-radius: 8px; background: #6b3fd4; color: #fff; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: default; }
+    .banner { padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: .95rem; }
+    .banner.error { background: #fde8e7; color: #8c1d18; }
+    .banner.ok { background: #e6f4ea; color: #1e5631; }
+    a.button { display: block; text-align: center; text-decoration: none; margin-top: 8px;
+               padding: 12px; border-radius: 8px; background: #6b3fd4; color: #fff; font-weight: 600; }
+    [hidden] { display: none !important; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #17151c; color: #ece9f2; }
+      main { background: #221f29; box-shadow: none; }
+      .muted { color: #a9a3b6; }
+      input { border-color: #4a4555; }
+      .banner.error { background: #4a1f1d; color: #ffd9d6; }
+      .banner.ok { background: #1d3a26; color: #c8f0d2; }
+    }
+  </style>
+</head>
+<body data-login-url="{{WEB_LOGIN_URL}}">
+  <main>
+    <h1>Reset your password</h1>
+
+    <p id="loading" class="muted">Checking your reset link...</p>
+
+    <div id="invalid" hidden>
+      <div class="banner error" id="invalid-message">Link expired, request a new one.</div>
+      <p class="muted">Use "Forgot password" in the Cipher app or on the login page to get a new link.</p>
+    </div>
+
+    <form id="form" hidden novalidate>
+      <p class="muted">Account: <strong id="email"></strong></p>
+      <div class="banner error" id="form-error" hidden></div>
+
+      <label for="newPassword">New password</label>
+      <input id="newPassword" name="newPassword" type="password" autocomplete="new-password" required>
+      <div class="field-error" id="newPassword-error"></div>
+
+      <label for="confirmPassword">Confirm new password</label>
+      <input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" required>
+      <div class="field-error" id="confirmPassword-error"></div>
+
+      <p class="muted" style="margin-top:12px">At least 8 characters, with an uppercase letter, a lowercase letter, a number and a symbol.</p>
+      <button type="submit" id="submit">Update password</button>
+    </form>
+
+    <div id="done" hidden>
+      <div class="banner ok" id="done-message">Password updated.</div>
+      <p id="done-user" hidden><strong>Log in again in the Cipher app</strong> with your new password.</p>
+      <div id="done-web" hidden>
+        <a class="button" id="login-link" href="#">Go to login</a>
+      </div>
+    </div>
+  </main>
+  <script src="/reset-password/app.js"></script>
+</body>
+</html>
