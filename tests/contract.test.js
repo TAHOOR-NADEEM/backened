@@ -1,7 +1,8 @@
 'use strict';
 
 /**
- * Contract test (spec sections 2, 4-7, 9): walks all 33 checklist endpoints in one flow and
+ * Contract test (spec sections 2, 4-7, 9): walks all 35 checklist endpoints (33 from the spec plus
+ * the 2 email OTP endpoints, E1 send and E2 verify) in one flow and
  * checks every success body against the exact key sets of the spec objects, plus the global
  * rules: camelCase keys, optional values present as null (exact key sets), dates ISO with Z,
  * money as numbers, no secrets. Also: envelope on framework errors, no N+1 in alert lists.
@@ -53,6 +54,8 @@ const DATA = {
   A6: { message: 'string', accountType: 'string' },
   A7: { tokens: 'AppTokens' },
   A8: null,
+  E1: { message: 'string', expiresIn: 'number', resendAfter: 'number' }, // POST /auth/email-otp/send
+  E2: { verificationToken: 'string' }, // POST /auth/email-otp/verify
   B1: { alert: 'SosAlert', wallet: 'Wallet', evidence: 'Evidence' },
   C1: { user: 'User', emergencyContacts: ['Contact'], permissions: 'Permissions' },
   C2: { user: 'User' },
@@ -149,12 +152,18 @@ beforeAll(async () => {
   await seedDemo({ activity: true });
 });
 
-describe('all 33 checklist endpoints follow the spec shapes and conventions', () => {
+describe('all 35 checklist endpoints follow the spec shapes and conventions', () => {
   const s = {}; // shared state along the flow
 
   it('A1-A8 (app auth)', async () => {
     const reg = registerBody({ cnic: null });
     expectContract('A2', await request(app).post('/api/v1/auth/check-email').send({ email: reg.email }));
+    clearOutbox();
+    expectContract('E1', await request(app).post('/api/v1/auth/email-otp/send').send({ email: reg.email, purpose: 'signup' }));
+    const code = getOutbox()[0].text.match(/code is (\d{6})/)[1];
+    const e2 = await request(app).post('/api/v1/auth/email-otp/verify').send({ email: reg.email, code, purpose: 'signup' });
+    expectContract('E2', e2);
+    reg.emailVerificationToken = e2.body.data.verificationToken;
     const a3 = await request(app).post('/api/v1/auth/register').send(reg);
     expectContract('A3', a3, 201);
     expect(a3.body.data.user.cnic).toBeNull(); // optional value present as null
@@ -257,11 +266,11 @@ describe('all 33 checklist endpoints follow the spec shapes and conventions', ()
 
   it('covered every checklist endpoint', () => {
     const all = [
-      ...Array.from({ length: 8 }, (_, i) => `A${i + 1}`), 'B1',
+      ...Array.from({ length: 8 }, (_, i) => `A${i + 1}`), 'E1', 'E2', 'B1',
       ...Array.from({ length: 18 }, (_, i) => `C${i + 1}`),
       ...Array.from({ length: 6 }, (_, i) => `W${i + 1}`),
     ];
-    expect(all).toHaveLength(33);
+    expect(all).toHaveLength(35);
     expect(all.filter((id) => !checked.has(id))).toEqual([]);
   });
 });

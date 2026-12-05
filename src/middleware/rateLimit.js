@@ -10,6 +10,8 @@
  * are never locked out, while password guessing still stops after 5 tries. Once blocked,
  * even the right password gets 429 until the window has passed.
  * Forgot-password counts every request, because it always answers 200.
+ * POST /auth/email-otp/send: 20 per IP per hour, every request counts (the 60 s resend gap
+ * and 5 per email per hour are enforced in emailOtp.service from the database).
  *
  * Disabled when NODE_ENV=test unless a test calls setRateLimitInTests(true).
  */
@@ -61,12 +63,19 @@ function createIpEmailLimiter({
 const loginLimiter = createIpEmailLimiter({ countSuccessful: false });
 const forgotPasswordLimiter = createIpEmailLimiter(); // always 200, so every request counts
 const webLoginLimiter = createIpEmailLimiter({ countSuccessful: false });
+const emailOtpSendLimiter = createIpEmailLimiter({
+  windowMs: 60 * 60 * 1000,
+  limit: config.otp.sendsPerIpPerHour,
+  message: 'Too many requests. Please try again later.',
+  keyGenerator: (req) => ipKeyGenerator(req.ip || ''),
+});
 
 module.exports = {
   createIpEmailLimiter,
   loginLimiter,
   forgotPasswordLimiter,
   webLoginLimiter,
+  emailOtpSendLimiter,
   setRateLimitInTests,
   ipEmailKey,
 };

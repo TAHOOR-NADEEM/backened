@@ -63,4 +63,39 @@ function passwordResetEmail({ link, forAppUser, ttlMinutes }) {
   return { subject, text, html };
 }
 
-module.exports = { passwordResetEmail, escapeHtml };
+/**
+ * Sign-up verification code (POST /auth/email-otp/send). No name or personal details.
+ * @param {{ code: string, ttlMinutes: number }} opts
+ */
+function signupOtpEmail({ code, ttlMinutes }) {
+  const subject = 'Your Cipher verification code';
+  const ignore = "If you didn't try to sign up for Cipher, you can ignore this email.";
+  const text = [
+    `Your Cipher verification code is ${code}. It expires in ${ttlMinutes} minutes.`,
+    '',
+    ignore,
+  ].join('\n');
+
+  const html = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${subject}</title></head>
+<body style="margin:0;padding:0;background:#f4f2f8;font-family:Arial,Helvetica,sans-serif;color:#1d1b22;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f2f8;padding:24px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:12px;padding:28px 24px;">
+        <tr><td>
+          <p style="margin:0 0 12px;font-size:15px;line-height:1.5;">Your Cipher verification code is</p>
+          <p style="margin:0 0 16px;font-size:28px;font-weight:bold;letter-spacing:6px;">${escapeHtml(code)}</p>
+          <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">It expires in ${escapeHtml(ttlMinutes)} minutes.</p>
+          <p style="margin:0;font-size:13px;color:#777777;line-height:1.5;">${escapeHtml(ignore)}</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+
+  return { subject, text, html };
+}
+
+module.exports = { passwordResetEmail, signupOtpEmail, escapeHtml };

@@ -36,6 +36,27 @@ const registerBody = z.object({
     { error: 'Permissions are required' },
   ),
   faceEnrolled: f.bool('Face enrolment'),
+  // From POST /auth/email-otp/verify. Never a 400: a missing or malformed token is checked
+  // by the service and answers 403 EMAIL_NOT_VERIFIED (email OTP handoff).
+  emailVerificationToken: z.string().trim().max(4096).optional().catch(undefined),
+});
+
+// POST /auth/email-otp/send and /verify. Only "signup" for now; the table keeps the
+// purpose so other flows can use it later.
+const otpPurpose = z.literal('signup', { error: 'Purpose must be "signup"' });
+
+const emailOtpSendBody = z.object({
+  email: f.email,
+  purpose: otpPurpose,
+});
+
+const emailOtpVerifyBody = z.object({
+  email: f.email,
+  code: z
+    .string({ error: 'Enter the 6-digit code' })
+    .trim()
+    .regex(/^\d{6}$/, 'Enter the 6-digit code'), // a string, so leading zeros survive
+  purpose: otpPurpose,
 });
 
 // A7 POST /auth/refresh and A8 POST /auth/logout
@@ -67,6 +88,8 @@ module.exports = {
   loginBody,
   checkEmailBody,
   registerBody,
+  emailOtpSendBody,
+  emailOtpVerifyBody,
   refreshTokenBody,
   forgotPasswordBody,
   resetPasswordBody,

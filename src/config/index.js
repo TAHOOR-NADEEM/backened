@@ -30,7 +30,22 @@ const envSchema = z.object({
   SMTP_SECURE: z.enum(['true', 'false']).default('false'),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
+  // Email OTP before sign-up: HMAC key for stored codes, and the key for verification tokens.
+  OTP_SECRET: z.string().min(32, 'must be at least 32 characters'),
+  EMAIL_VERIFY_SECRET: z.string().min(32, 'must be at least 32 characters'),
+  OTP_TTL_SECONDS: z.coerce.number().int().positive().default(600),
+  OTP_RESEND_SECONDS: z.coerce.number().int().nonnegative().default(60),
+  OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
 }).superRefine((e, ctx) => {
+  // Each key must be different, so a verification token can never pass as a login token.
+  const secrets = [e.JWT_ACCESS_SECRET, e.OTP_SECRET, e.EMAIL_VERIFY_SECRET];
+  if (new Set(secrets).size !== secrets.length) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['EMAIL_VERIFY_SECRET'],
+      message: 'JWT_ACCESS_SECRET, OTP_SECRET and EMAIL_VERIFY_SECRET must all be different',
+    });
+  }
   if (e.EMAIL_MODE !== 'smtp' || e.NODE_ENV === 'test') return;
   if (!e.SMTP_HOST) ctx.addIssue({ code: 'custom', path: ['SMTP_HOST'], message: 'is required when EMAIL_MODE=smtp' });
   if (Boolean(e.SMTP_USER) !== Boolean(e.SMTP_PASS)) {
@@ -66,6 +81,16 @@ const config = Object.freeze({
   webOrigin: env.WEB_ORIGIN,
   webResetUrl: env.WEB_RESET_URL,
   smsCostPerContact: env.SMS_COST_PER_CONTACT,
+  otp: Object.freeze({
+    secret: env.OTP_SECRET,
+    verifySecret: env.EMAIL_VERIFY_SECRET,
+    ttlSeconds: env.OTP_TTL_SECONDS,
+    resendSeconds: env.OTP_RESEND_SECONDS,
+    maxAttempts: env.OTP_MAX_ATTEMPTS,
+    sendsPerEmailPerHour: 5,
+    sendsPerIpPerHour: 20,
+    verificationTokenSeconds: 30 * 60,
+  }),
   storage: Object.freeze({
     driver: env.STORAGE_DRIVER,
     // Tests never touch the real uploads/ folder; their files go to a temp dir that

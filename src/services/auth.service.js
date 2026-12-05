@@ -7,6 +7,7 @@ const ERROR_CODES = require('../utils/errorCodes');
 const tokenService = require('./token.service');
 const { buildUser } = require('./user.service');
 const { assertTwoContacts } = require('./emergencyContacts.service');
+const verificationToken = require('./emailVerificationToken.service');
 
 const BCRYPT_COST = 12;
 const INVALID_CREDENTIALS_MESSAGE = 'Incorrect email or password. Please try again.';
@@ -63,11 +64,18 @@ async function isEmailAvailable(email) {
 }
 
 /**
- * A3 register. One transaction: accounts, user_profiles, 2 emergency_contacts,
- * user_permissions, wallets (0), subscriptions ('none'), then the refresh token.
+ * A3 register. Requires the emailVerificationToken from POST /auth/email-otp/verify for the
+ * same email (403 EMAIL_NOT_VERIFIED / VERIFICATION_EXPIRED otherwise).
+ * One transaction: the token's jti (single use), accounts (is_verified TRUE), user_profiles,
+ * 2 emergency_contacts, user_permissions, wallets (0), subscriptions ('none'), then the
+ * refresh token.
  */
 async function register(input, meta) {
   assertTwoContacts(input.emergencyContacts);
+  // Before the email check, so the endpoint does not reveal registered emails to callers
+  // who never proved they own one.
+  const verified = verificationToken.check(input.emailVerificationToken, input.email);
+  await verificationToken.assertUnused(verified);
 
   // Fast, friendly check; the unique index still guards against races below.
   if (!(await isEmailAvailable(input.email))) throw emailTaken();
@@ -76,9 +84,11 @@ async function register(input, meta) {
 
   try {
     return await db.withTransaction(async (client) => {
+      await verificationToken.consume(client, verified);
+
       const { rows } = await client.query(
         `INSERT INTO accounts (email, password_hash, role, is_verified)
-         VALUES ($1, $2, 'user', FALSE)
+         VALUES ($1, $2, 'user', TRUE)
          RETURNING id, role`,
         [input.email, passwordHash],
       );

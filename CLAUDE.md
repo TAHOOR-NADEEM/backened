@@ -9,7 +9,7 @@ Backend for **Cipher**, a women's safety Android app (React Native) disguised as
 - Commit or push only when the user asks.
 
 ## The contract
-- **The API spec is `docs/api-spec.pdf`. It is the source of truth.** The frontend is already built against it, so every path, field name, status code and `error.code` must match it exactly.
+- **The API spec is `docs/api-spec.pdf`. It is the source of truth.** `docs/email-otp-handoff.pdf` (Dec 2026) extends it: email OTP before sign-up (2 new endpoints, A3 change, new error codes, migration 004); the app is built against it too. The frontend is already built against it, so every path, field name, status code and `error.code` must match it exactly.
 - **Never change the API contract** (paths, request/response fields, status codes, error codes) without asking the user first. If the spec looks wrong or ambiguous, ask; don't "fix" it silently.
 - The PDF can be read as text with `pdftotext -layout docs/api-spec.pdf -`. Tables come out scrambled in layout mode, so read them with plain `pdftotext` to keep the cell order.
 
@@ -47,17 +47,18 @@ tests/                jest + supertest
 ## Error codes (spec section 9) — use exactly these strings
 | HTTP | code |
 |---|---|
-| 400 | `VALIDATION_ERROR`, `RESET_TOKEN_INVALID`, `RESET_TOKEN_EXPIRED` |
+| 400 | `VALIDATION_ERROR`, `RESET_TOKEN_INVALID`, `RESET_TOKEN_EXPIRED`, `INVALID_OTP`, `OTP_NOT_FOUND` |
 | 401 | `INVALID_CREDENTIALS`, `TOKEN_EXPIRED`, `INVALID_TOKEN`, `REFRESH_TOKEN_INVALID`, `REFRESH_TOKEN_EXPIRED`, `REFRESH_TOKEN_REUSED` (and `ACCOUNT_DISABLED` on refresh, section 3) |
-| 403 | `ACCOUNT_DISABLED`, `ACCOUNT_PENDING`, `FORBIDDEN`, `INVALID_INVITE_CODE` |
+| 403 | `ACCOUNT_DISABLED`, `ACCOUNT_PENDING`, `FORBIDDEN`, `INVALID_INVITE_CODE`, `EMAIL_NOT_VERIFIED`, `VERIFICATION_EXPIRED` |
 | 404 | `NOT_FOUND` |
 | 409 | `EMAIL_TAKEN`, `REGISTRATION_NUMBER_TAKEN`, `NOT_ACTIVE`, `SUBSCRIPTION_EXPIRED`, `AMOUNT_MISMATCH` |
+| 410 | `OTP_EXPIRED` |
 | 413 | `FILE_TOO_LARGE` |
 | 415 | `UNSUPPORTED_TYPE` |
 | 422 | `CONTACTS_COUNT`, `NO_EMERGENCY_CONTACTS` |
-| 429 | `TOO_MANY_REQUESTS` |
+| 429 | `TOO_MANY_REQUESTS`, `OTP_LOCKED` |
 | 500 | `INTERNAL_ERROR` |
-| 502 | `GATEWAY_ERROR` |
+| 502 | `GATEWAY_ERROR`, `EMAIL_SEND_FAILED` |
 
 Constants live in `src/utils/errorCodes.js`. Do not invent new codes.
 - The auth middleware must return `TOKEN_EXPIRED` (not `INVALID_TOKEN`) when the JWT signature is valid but `exp` has passed. Only `TOKEN_EXPIRED` makes the app refresh.
@@ -86,12 +87,13 @@ Constants live in `src/utils/errorCodes.js`. Do not invent new codes.
 - Web portal (W1-W6): `web.routes.js` at `/api/v1/web`, `webAuth.service.js`, `webAccount.service.js` (`buildWebAccount`, `buildWelcome`). The refresh token lives ONLY in the `cipher_rt` cookie (`src/utils/refreshCookie.js`: HttpOnly, SameSite=Strict, Path=/api/v1/web/auth, Max-Age 604800, Secure only in production so http://localhost works). Never put it in a web JSON body. W4 requires `X-Client: cipher-web` (403 otherwise) and clears the cookie on any 401. W1 checks the password before revealing the role or status (user -> 403 "Please use the Cipher mobile app"). W3 compares the invite code in constant time before revealing whether the email is taken. `welcome.lastLoginAt` = start of the previous web refresh-token family (the schema keeps only the latest login). `/web/auth/forgot-password` is an A4 alias with client defaulting to web.
 - NGO sign-up (user decisions, deviating from the spec): W2 creates the NGO as `pending_approval` AND logs it in (201 + cookie). W1/W4 do NOT block pending NGOs (`ACCOUNT_PENDING` is no longer returned); the portal shows "pending" from `account.status`. `disabled` = suspended (blocked). Migration 003 stores the portal's extra NGO fields and the optional `registrationCertificate` (multipart, PDF/JPG/PNG checked by magic bytes, max 5 MB, kept in services/storage). `account.organization` carries all of them plus `hasCertificate` and `approvedAt`. The portal is only sign-up, login and a landing page for now (NGO: pending/approved status; admin: welcome). Admin approval screens and APIs are OUT OF SCOPE (user decision); `npm run ngo:status -- <email> approve|pending|suspend` changes an NGO's status.
 - `requireAuth` 403 messages: user token on a web route -> "Please use the Cipher mobile app"; ngo/admin on an app route -> "Please use the Cipher web portal".
-- Jobs: `src/jobs` (node-cron, 00:15 Asia/Karachi, plus a catch-up at startup), started only from server.js, never in tests. `runSubscriptionExpiry(executor)` is exported for tests.
+- Jobs: `src/jobs` (node-cron, Asia/Karachi: subscription expiry 00:15, otp-cleanup 00:30, both also once at startup), started only from server.js, never in tests. `runSubscriptionExpiry(executor)` and `runOtpCleanup(executor)` are exported for tests.
 - Jest `testTimeout` is 20 s because many tests hash passwords with bcrypt cost 12.
 - `POST /webhooks/sms-status` is a PLACEHOLDER (shared secret `SMS_WEBHOOK_SECRET` in `X-Webhook-Secret`). Replace it with the provider's real signature check.
 - Login failures (unknown email, wrong password, non-user role) all return the same `INVALID_CREDENTIALS` message, and a bcrypt compare runs even for unknown emails. `ACCOUNT_DISABLED` is only revealed after the password is correct.
 - CNIC is optional (missing/`null`/`""` -> `null`). A duplicate CNIC returns 400 `VALIDATION_ERROR` with `fields.cnic`, because the spec has no code for it (confirmed by the user).
 - Failed SOS SMS are NOT refunded (confirmed by the user, for now).
+- Email OTP (docs/email-otp-handoff.pdf): `POST /auth/email-otp/send` + `/verify` (`emailOtp.service.js`), and A3 now requires `emailVerificationToken` (`emailVerificationToken.service.js`: `sign`, `check`, `assertUnused`, `consume` in the A3 transaction) and creates accounts with `is_verified = TRUE`. Only the HMAC of the code (`OTP_SECRET`) is stored; the token is a JWT signed with `EMAIL_VERIFY_SECRET` (config refuses equal secrets). Send: 60 s resend gap and 5 per email per hour from the DB (advisory lock per email), 20 per IP per hour via `emailOtpSendLimiter`; failed send -> row deleted, 502. Verify: outcome returned from the transaction so attempts/deletes are committed; 5 wrong -> `OTP_LOCKED`. A missing/malformed token is never a 400 (zod `.catch`), always 403. Order in A3: contacts 422 -> token 403 -> EMAIL_TAKEN 409. The daily `otp-cleanup` job (00:30) removes stale rows. In tests, `registerBody()` adds a valid token for its email; the contract test calls the two endpoints E1/E2 (35 endpoints).
 - C18 is CARD ONLY for now (user decision, a deliberate deviation from the spec): `ENABLED_METHODS = ['card']` in `payments.validators.js`; jazzcash/easypaisa -> 400 `fields.method`. The rest of the code still supports them, so re-enabling is a one-line change.
 
 ## Data conventions
@@ -109,8 +111,8 @@ Use `withTransaction(async (client) => { ... })` from `src/db` wherever the spec
 
 ## Database migrations
 - Schema lives in `migrations/NNN_description.sql`, applied in order by `scripts/migrate.js`. Each file runs in one transaction and is recorded in `schema_migrations` with a checksum.
-- `001_initial_schema.sql` is the spec section 8 SQL, copied verbatim. `002_performance_indexes.sql` only adds indexes (alert_recipients/evidence by alert_id, provider_msg_id, refresh/reset tokens by account) after EXPLAIN showed table scans.
-- The central error handler also maps framework 4xx errors (body-parser charset/encoding -> 415, undecodable URL params -> 404, other -> 400). A body that is not a JSON object -> 400 "The request body must be a JSON object." with no fake `_` field. `tests/contract.test.js` checks all 33 endpoints against the spec shapes; extend it when adding endpoints.
+- `001_initial_schema.sql` is the spec section 8 SQL, copied verbatim. `004_email_otp.sql` adds the 3 email OTP tables from the handoff. `002_performance_indexes.sql` only adds indexes (alert_recipients/evidence by alert_id, provider_msg_id, refresh/reset tokens by account) after EXPLAIN showed table scans.
+- The central error handler also maps framework 4xx errors (body-parser charset/encoding -> 415, undecodable URL params -> 404, other -> 400). A body that is not a JSON object -> 400 "The request body must be a JSON object." with no fake `_` field. `tests/contract.test.js` checks all 35 endpoints against the spec shapes; extend it when adding endpoints.
 - `postman/Cipher.postman_collection.json` is generated: keep it in sync when endpoints change. **Never edit an applied migration.** Schema changes go in a new numbered file, and only after the user approves them (the schema is part of the contract).
 - `npm run migrate` / `migrate:test`, `npm run seed` (idempotent: demo user `ayesha@cipher.pk` / `Cipher@123` + admin from `SEED_ADMIN_*`, plus demo activity: 3 sample alerts and 5 wallet transactions that add up to the 500 balance; skipped if the demo user already has alerts or transactions. The seeded evidence rows say `uploaded` but have no file (`storage_key` null), so C9 must return 404 for a missing file), `npm run db:reset` (dev only, local only; `-- --test` for the test DB).
 - Tests: `tests/globalSetup.js` creates and migrates `cipher_db_test`. `tests/setup.js` truncates all data tables before each test file (it keeps `subscription_plans` and `schema_migrations`) and closes the pool after.

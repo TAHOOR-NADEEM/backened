@@ -18,11 +18,23 @@ async function seedDemo({ activity = false } = {}) {
   }
 }
 
+/**
+ * A valid emailVerificationToken for this email, as POST /auth/email-otp/verify issues it.
+ * Tests of the OTP endpoints themselves live in tests/emailOtp.test.js.
+ */
+function emailVerificationTokenFor(email) {
+  const { sign } = require('../../src/services/emailVerificationToken.service');
+  return sign(String(email).trim().toLowerCase());
+}
+
 let counter = 0;
-/** A valid A3 register body; override any field. Each call gets a unique email. */
+/**
+ * A valid A3 register body; override any field. Each call gets a unique email and a
+ * matching emailVerificationToken (unless the overrides set emailVerificationToken).
+ */
 function registerBody(overrides = {}) {
   counter += 1;
-  return {
+  const body = {
     fullName: 'Sara Ahmed',
     age: 22,
     email: `sara${counter}.${Date.now()}@example.com`,
@@ -41,6 +53,10 @@ function registerBody(overrides = {}) {
     faceEnrolled: false,
     ...overrides,
   };
+  if (!('emailVerificationToken' in overrides) && typeof body.email === 'string') {
+    body.emailVerificationToken = emailVerificationTokenFor(body.email);
+  }
+  return body;
 }
 
 /**
@@ -63,4 +79,4 @@ const USER_KEYS = [
 
 const ISO_Z = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
-module.exports = { seedDemo, registerBody, registerUser, DEMO_USER, USER_KEYS, ISO_Z };
+module.exports = { seedDemo, registerBody, registerUser, emailVerificationTokenFor, DEMO_USER, USER_KEYS, ISO_Z };

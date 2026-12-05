@@ -3,7 +3,7 @@
 const { Router } = require('express');
 const authController = require('../controllers/auth.controller');
 const validate = require('../middleware/validate');
-const { loginLimiter, forgotPasswordLimiter } = require('../middleware/rateLimit');
+const { loginLimiter, forgotPasswordLimiter, emailOtpSendLimiter } = require('../middleware/rateLimit');
 const { requireAuth, ROLES } = require('../middleware/requireAuth');
 const v = require('../validators/auth.validators');
 
@@ -13,6 +13,14 @@ const router = Router();
 router.post('/login', loginLimiter, validate({ body: v.loginBody }), authController.login); // A1
 router.post('/check-email', validate({ body: v.checkEmailBody }), authController.checkEmail); // A2
 router.post('/register', validate({ body: v.registerBody }), authController.register); // A3
+// Email OTP before sign-up (handoff, Dec 2026). Per-email limits live in emailOtp.service.
+router.post(
+  '/email-otp/send',
+  emailOtpSendLimiter,
+  validate({ body: v.emailOtpSendBody }),
+  authController.sendEmailOtp,
+);
+router.post('/email-otp/verify', validate({ body: v.emailOtpVerifyBody }), authController.verifyEmailOtp);
 router.post(
   '/forgot-password',
   forgotPasswordLimiter,

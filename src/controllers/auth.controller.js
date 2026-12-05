@@ -3,6 +3,7 @@
 const authService = require('../services/auth.service');
 const sessionService = require('../services/session.service');
 const passwordResetService = require('../services/passwordReset.service');
+const emailOtpService = require('../services/emailOtp.service');
 const { requestMeta } = require('../services/token.service');
 const { sendSuccess } = require('../utils/response');
 
@@ -22,6 +23,18 @@ async function checkEmail(req, res) {
 async function register(req, res) {
   const result = await authService.register(req.body, requestMeta(req));
   return sendSuccess(res, result, { status: 201 });
+}
+
+// POST /auth/email-otp/send (email OTP handoff)
+async function sendEmailOtp(req, res) {
+  const result = await emailOtpService.sendCode(req.body);
+  return sendSuccess(res, result);
+}
+
+// POST /auth/email-otp/verify (email OTP handoff)
+async function verifyEmailOtp(req, res) {
+  const result = await emailOtpService.verifyCode(req.body);
+  return sendSuccess(res, result);
 }
 
 // A7 POST /auth/refresh
@@ -66,6 +79,8 @@ module.exports = {
   login,
   checkEmail,
   register,
+  sendEmailOtp,
+  verifyEmailOtp,
   refresh,
   logout,
   forgotPassword,

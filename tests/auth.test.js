@@ -237,7 +237,7 @@ describe('A3 POST /api/v1/auth/register', () => {
       city: 'Karachi',
       address: 'Flat 5, Block 13-D, Gulshan-e-Iqbal',
       cnic: null,
-      isVerified: false,
+      isVerified: true,
       faceEnrolled: false,
     });
     expect(user.createdAt).toMatch(ISO_Z);
@@ -246,7 +246,7 @@ describe('A3 POST /api/v1/auth/register', () => {
     const id = user.id;
     const one = async (sql) => (await pool.query(sql, [id])).rows;
     expect(await one('SELECT role, status, is_verified FROM accounts WHERE id = $1')).toEqual([
-      { role: 'user', status: 'active', is_verified: false },
+      { role: 'user', status: 'active', is_verified: true },
     ]);
     expect(await one('SELECT slot, name, phone, relationship FROM emergency_contacts WHERE user_id = $1 ORDER BY slot')).toEqual([
       { slot: 1, name: 'Hina Ahmed', phone: '+923001234567', relationship: 'Mother' },

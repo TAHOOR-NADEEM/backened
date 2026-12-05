@@ -123,7 +123,7 @@
           }
         },
         {
-          "name": "A3 Register (random email)",
+          "name": "E1 Send email OTP (sign-up)",
           "event": [
             {
               "listen": "prerequest",
@@ -134,6 +134,110 @@
                 ]
               }
             },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client",
+                "value": "cipher-android"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/email-otp/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "email-otp",
+                "send"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{newUserEmail}}\",\n  \"purpose\": \"signup\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Emails a 6-digit code to a NEW random email (saved in newUserEmail). With EMAIL_MODE=console the code is printed in the server terminal: put it in the otpCode collection variable, then run E2. 409 EMAIL_TAKEN for a registered email, 429 on a resend within 60 s."
+          }
+        },
+        {
+          "name": "E2 Verify email OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().data && pm.response.json().data.verificationToken;",
+                  "if (t) pm.collectionVariables.set('emailVerificationToken', t);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client",
+                "value": "cipher-android"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/email-otp/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "email-otp",
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{newUserEmail}}\",\n  \"code\": \"{{otpCode}}\",\n  \"purpose\": \"signup\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Checks the code from E1 (set otpCode first) and saves the returned verificationToken for A3 (valid 30 minutes, usable once)."
+          }
+        },
+        {
+          "name": "A3 Register (after E1 + E2)",
+          "event": [
             {
               "listen": "test",
               "script": {
@@ -168,7 +272,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"fullName\": \"Sara Ahmed\",\n  \"age\": 22,\n  \"email\": \"{{newUserEmail}}\",\n  \"gender\": \"Female\",\n  \"password\": \"Strong@123\",\n  \"nationality\": \"Pakistani\",\n  \"province\": \"Sindh\",\n  \"city\": \"Karachi\",\n  \"address\": \"Flat 5, Block 13-D, Gulshan-e-Iqbal\",\n  \"cnic\": null,\n  \"emergencyContacts\": [\n    {\n      \"slot\": 1,\n      \"name\": \"Hina Ahmed\",\n      \"phone\": \"+923001234567\",\n      \"relationship\": \"Mother\"\n    },\n    {\n      \"slot\": 2,\n      \"name\": \"Bilal Ahmed\",\n      \"phone\": \"+923019876543\",\n      \"relationship\": \"Brother\"\n    }\n  ],\n  \"permissions\": {\n    \"camera\": true,\n    \"microphone\": true,\n    \"helplineSharing\": false\n  },\n  \"faceEnrolled\": false\n}",
+              "raw": "{\n  \"fullName\": \"Sara Ahmed\",\n  \"age\": 22,\n  \"email\": \"{{newUserEmail}}\",\n  \"gender\": \"Female\",\n  \"password\": \"Strong@123\",\n  \"nationality\": \"Pakistani\",\n  \"province\": \"Sindh\",\n  \"city\": \"Karachi\",\n  \"address\": \"Flat 5, Block 13-D, Gulshan-e-Iqbal\",\n  \"cnic\": null,\n  \"emergencyContacts\": [\n    {\n      \"slot\": 1,\n      \"name\": \"Hina Ahmed\",\n      \"phone\": \"+923001234567\",\n      \"relationship\": \"Mother\"\n    },\n    {\n      \"slot\": 2,\n      \"name\": \"Bilal Ahmed\",\n      \"phone\": \"+923019876543\",\n      \"relationship\": \"Brother\"\n    }\n  ],\n  \"permissions\": {\n    \"camera\": true,\n    \"microphone\": true,\n    \"helplineSharing\": false\n  },\n  \"faceEnrolled\": false,\n  \"emailVerificationToken\": \"{{emailVerificationToken}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -178,7 +282,7 @@
             "auth": {
               "type": "noauth"
             },
-            "description": "Creates a new user with a random email. Does NOT replace the saved demo tokens."
+            "description": "Creates a new user with the email verified in E1 + E2 (run those first). Does NOT replace the saved demo tokens. Without a valid token: 403 EMAIL_NOT_VERIFIED / VERIFICATION_EXPIRED."
           }
         },
         {
@@ -1904,6 +2008,16 @@
     },
     {
       "key": "paymentWebhookSecret",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "otpCode",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "emailVerificationToken",
       "value": "",
       "type": "string"
     }
