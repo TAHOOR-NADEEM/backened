@@ -4,7 +4,9 @@
  * Forgot / reset password (spec section 3, A4-A6). Shared by app users, NGOs and admins.
  *
  *   A4 requestReset: random 32-byte token, only its SHA-256 hash stored, 30-minute expiry,
- *      older unused tokens of the account invalidated, link emailed.
+ *      older unused tokens of the account invalidated, link emailed. A repeat request within
+ *      60 s of a still-usable link does nothing (same 200 answer), so double taps do not kill
+ *      the link that was just emailed.
  *   A5 validateToken: { valid, email (masked), accountType } or 400 RESET_TOKEN_*.
  *   A6 resetPassword: new bcrypt hash, token marked used, ALL refresh tokens revoked,
  *      in one transaction.
@@ -22,6 +24,12 @@ const { passwordResetEmail } = require('./emailTemplates');
 const { resetPageUrl, audienceForRole } = require('../utils/resetPageUrl');
 
 const RESET_TOKEN_TTL_MIN = 30;
+// No new link while the newest one is younger than this. 0 in tests (they request links back to
+// back); tests of the gap itself turn it on with setResendGapForTests().
+let resendGapSec = process.env.NODE_ENV === 'test' ? 0 : 60;
+function setResendGapForTests(seconds) {
+  resendGapSec = seconds;
+}
 const BCRYPT_COST = 12;
 
 const FORGOT_MESSAGE = 'If an account exists for this email, a reset link has been sent.';
@@ -60,7 +68,19 @@ async function requestReset({ email, client }) {
 
   const rawToken = crypto.randomBytes(32).toString('hex');
 
-  await db.withTransaction(async (tx) => {
+  const created = await db.withTransaction(async (tx) => {
+    // Serialise requests of one account, so two quick taps cannot both pass the gap check.
+    await tx.query('SELECT 1 FROM accounts WHERE id = $1 FOR UPDATE', [account.id]);
+    if (resendGapSec > 0) {
+      const recent = await tx.query(
+        `SELECT 1 FROM password_reset_tokens
+          WHERE account_id = $1 AND used_at IS NULL AND expires_at > now()
+            AND created_at > now() - make_interval(secs => $2)`,
+        [account.id, resendGapSec],
+      );
+      // The link emailed moments ago stays the valid one; no second email.
+      if (recent.rowCount > 0) return false;
+    }
     // Only the newest unused token per account stays valid.
     await tx.query(
       'UPDATE password_reset_tokens SET used_at = now() WHERE account_id = $1 AND used_at IS NULL',
@@ -71,7 +91,9 @@ async function requestReset({ email, client }) {
        VALUES ($1, $2, now() + make_interval(mins => $3))`,
       [account.id, sha256Hex(rawToken), RESET_TOKEN_TTL_MIN],
     );
+    return true;
   });
+  if (!created) return { message: FORGOT_MESSAGE };
 
   const resetMail = passwordResetEmail({
     link: buildResetLink(rawToken, account.role),
@@ -140,4 +162,5 @@ module.exports = {
   requestReset,
   validateToken,
   resetPassword,
+  setResendGapForTests,
 };

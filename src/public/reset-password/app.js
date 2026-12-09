@@ -25,6 +25,11 @@
       });
   }
 
+  // RESET_TOKEN_INVALID: already used, or replaced by a newer link (each request keeps only the newest).
+  var INVALID_LINK_MESSAGE =
+    'This link is no longer valid. If you asked for more than one link, open the newest email. ' +
+    'If you already changed your password, log in with the new one.';
+
   function showInvalid(message) {
     hide('loading');
     hide('form');
@@ -45,8 +50,10 @@
     request('GET', '/reset-password/validate?token=' + encodeURIComponent(token)).then(function (res) {
       if (!res.success) {
         var code = res.error && res.error.code;
-        if (code === 'RESET_TOKEN_INVALID' || code === 'RESET_TOKEN_EXPIRED') {
+        if (code === 'RESET_TOKEN_EXPIRED') {
           showInvalid('Link expired, request a new one.');
+        } else if (code === 'RESET_TOKEN_INVALID') {
+          showInvalid(INVALID_LINK_MESSAGE);
         } else {
           showInvalid(res.error && res.error.message);
         }
@@ -93,8 +100,10 @@
       }
 
       var error = res.error || {};
-      if (error.code === 'RESET_TOKEN_INVALID' || error.code === 'RESET_TOKEN_EXPIRED') {
+      if (error.code === 'RESET_TOKEN_EXPIRED') {
         showInvalid('Link expired, request a new one.');
+      } else if (error.code === 'RESET_TOKEN_INVALID') {
+        showInvalid(INVALID_LINK_MESSAGE);
       } else if (error.fields && error.fields.newPassword) {
         $('newPassword-error').textContent = error.fields.newPassword;
       } else {

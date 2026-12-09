@@ -35,7 +35,8 @@ app.use(
 
 // Only the web portal needs CORS (it sends the cipher_rt cookie). The Android app
 // is not a browser, so it is unaffected by CORS.
-app.use(cors({ origin: config.webOrigin, credentials: true }));
+// Retry-After is exposed so the portal (another origin) can read it on 429 answers.
+app.use(cors({ origin: config.webOrigin, credentials: true, exposedHeaders: ['Retry-After'] }));
 
 if (!config.isTest) {
   // Never write reset tokens (…?token=…) into the logs.

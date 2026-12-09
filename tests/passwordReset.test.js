@@ -8,6 +8,7 @@ const { pool } = require('../src/db');
 const { getOutbox, clearOutbox } = require('../src/services/email.service');
 const { setRateLimitInTests } = require('../src/middleware/rateLimit');
 const { resetPageUrl } = require('../src/utils/resetPageUrl');
+const { setResendGapForTests } = require('../src/services/passwordReset.service');
 const { seedDemo, registerBody, DEMO_USER } = require('./helpers/fixtures');
 
 const FORGOT_MESSAGE = 'If an account exists for this email, a reset link has been sent.';
@@ -95,6 +96,62 @@ describe('A4 POST /api/v1/auth/forgot-password', () => {
     const second = (await requestToken(DEMO_USER.email)).token;
     expectError(await validateLink(first), 400, 'RESET_TOKEN_INVALID');
     await validateLink(second).expect(200);
+  });
+
+  describe('repeat requests within 60 seconds (double taps)', () => {
+    beforeEach(() => setResendGapForTests(60));
+    afterEach(() => setResendGapForTests(0));
+
+    const tokenRows = async (email) =>
+      (
+        await pool.query(
+          `SELECT p.used_at FROM password_reset_tokens p JOIN accounts a ON a.id = p.account_id
+            WHERE a.email = $1 ORDER BY p.created_at`,
+          [email],
+        )
+      ).rows;
+
+    it('keeps the emailed link valid and sends no second email', async () => {
+      const user = await newUser();
+      const { token } = await requestToken(user.email);
+      clearOutbox();
+      const again = await forgot({ email: user.email, client: 'mobile' }).expect(200);
+      expect(again.body).toEqual({ success: true, data: { message: FORGOT_MESSAGE } });
+      await forgot({ email: user.email, client: 'mobile' }).expect(200);
+      expect(getOutbox()).toHaveLength(0);
+      await validateLink(token).expect(200);
+      expect(await tokenRows(user.email)).toHaveLength(1);
+    });
+
+    it('two simultaneous requests create one link', async () => {
+      const user = await newUser();
+      await Promise.all([
+        forgot({ email: user.email, client: 'mobile' }).expect(200),
+        forgot({ email: user.email, client: 'mobile' }).expect(200),
+      ]);
+      expect(await tokenRows(user.email)).toHaveLength(1);
+      expect(getOutbox().filter((m) => m.to === user.email)).toHaveLength(1);
+    });
+
+    it('sends a new link once the previous one is older than 60 seconds', async () => {
+      const user = await newUser();
+      const first = (await requestToken(user.email)).token;
+      await pool.query(
+        `UPDATE password_reset_tokens SET created_at = now() - interval '61 seconds' WHERE token_hash = $1`,
+        [sha256(first)],
+      );
+      const second = (await requestToken(user.email)).token;
+      expectError(await validateLink(first), 400, 'RESET_TOKEN_INVALID');
+      await validateLink(second).expect(200);
+    });
+
+    it('sends a new link at once when the previous one was already used', async () => {
+      const user = await newUser();
+      const first = (await requestToken(user.email)).token;
+      await reset({ token: first, newPassword: 'Brand@New99' }).expect(200);
+      const second = (await requestToken(user.email)).token;
+      await validateLink(second).expect(200);
+    });
   });
 
   it('defaults client to mobile and validates the email', async () => {

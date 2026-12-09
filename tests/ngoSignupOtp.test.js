@@ -100,6 +100,19 @@ describe('POST /web/auth/ngo/signup/send-otp', () => {
     expect(emailService.getOutbox()).toHaveLength(1);
   });
 
+  it('lets the portal (another origin) read Retry-After', async () => {
+    const config = require('../src/config');
+    const email = newEmail();
+    await send({ email }).expect(200);
+    const again = await request(app)
+      .post('/api/v1/web/auth/ngo/signup/send-otp')
+      .set('Origin', config.webOrigin)
+      .send({ email });
+    expect(again.status).toBe(429);
+    expect(again.headers['access-control-allow-origin']).toBe(config.webOrigin);
+    expect(again.headers['access-control-expose-headers']).toMatch(/Retry-After/i);
+  });
+
   it('returns 400 VALIDATION_ERROR with fields.email for a missing or invalid email', async () => {
     const res = await send({ email: 'not-an-email' });
     expectError(res, 400, 'VALIDATION_ERROR');
