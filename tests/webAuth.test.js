@@ -10,7 +10,7 @@ const { pool } = require('../src/db');
 const { signAccessToken, createRefreshToken } = require('../src/services/token.service');
 const { setRateLimitInTests } = require('../src/middleware/rateLimit');
 const { getOutbox, clearOutbox } = require('../src/services/email.service');
-const { seedDemo, DEMO_USER, ISO_Z } = require('./helpers/fixtures');
+const { seedDemo, ngoVerificationTokenFor, DEMO_USER, ISO_Z } = require('./helpers/fixtures');
 
 const WEB = '/api/v1/web';
 const WEB_ORIGIN = 'http://localhost:5173';
@@ -18,9 +18,13 @@ const ACCOUNT_KEYS = ['id', 'role', 'name', 'email', 'status', 'organization', '
 const sha256 = (v) => crypto.createHash('sha256').update(v).digest('hex');
 
 let counter = 0;
+/**
+ * A valid W2 body; override any field. Gets an emailVerificationToken for its email (as
+ * verify-otp would issue it) unless the overrides set emailVerificationToken.
+ */
 function ngoBody(overrides = {}) {
   counter += 1;
-  return {
+  const body = {
     contactPersonName: 'Fatima Malik',
     email: `contact${counter}.${Date.now()}@safehaven.org.pk`,
     password: 'Strong@123',
@@ -47,6 +51,10 @@ function ngoBody(overrides = {}) {
     consentConfidentiality: true,
     ...overrides,
   };
+  if (!('emailVerificationToken' in overrides) && typeof body.email === 'string') {
+    body.emailVerificationToken = ngoVerificationTokenFor(body.email);
+  }
+  return body;
 }
 
 /** The organization object W1/W2/W4/W6 return for ngoBody() defaults. */

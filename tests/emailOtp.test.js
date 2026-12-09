@@ -124,7 +124,7 @@ describe('POST /api/v1/auth/email-otp/send', () => {
     await verify({ email, code: second, purpose: 'signup' }).expect(200);
   });
 
-  it('returns 429 after 5 sends to one email within an hour', async () => {
+  it('returns 429 with Retry-After after 5 sends to one email within 15 minutes', async () => {
     const email = newEmail();
     await pool.query(
       `INSERT INTO email_otp_sends (email, sent_at) SELECT $1, now() - interval '10 minutes' FROM generate_series(1, 5)`,
@@ -133,11 +133,12 @@ describe('POST /api/v1/auth/email-otp/send', () => {
     const res = await send({ email, purpose: 'signup' }).expect(429);
     expect(res.body.error).toEqual({
       code: 'TOO_MANY_REQUESTS',
-      message: 'Too many codes requested. Please try again in an hour.',
+      message: 'Too many codes requested. Please try again in 15 minutes.',
     });
+    expect(Number(res.headers['retry-after'])).toBeGreaterThan(290);
 
-    // Sends older than an hour no longer count.
-    await pool.query(`UPDATE email_otp_sends SET sent_at = now() - interval '61 minutes' WHERE email = $1`, [email]);
+    // Sends older than 15 minutes no longer count.
+    await pool.query(`UPDATE email_otp_sends SET sent_at = now() - interval '16 minutes' WHERE email = $1`, [email]);
     await send({ email, purpose: 'signup' }).expect(200);
   });
 

@@ -1,12 +1,15 @@
 'use strict';
 
 /**
- * URL of the page linked in password reset emails.
+ * URL of the page linked in password reset emails. Two audiences:
+ *   'app' (app users, role user)    -> APP_RESET_URL (default auto): opened on the phone.
+ *   'web' (NGO / admin accounts)    -> WEB_RESET_URL (default <WEB_ORIGIN>/reset-password): the portal.
  *
- * WEB_RESET_URL=<url>  -> that URL, as-is.
- * WEB_RESET_URL=auto   -> development only: http://<this PC's current LAN IPv4>:<PORT>/reset-password,
- *                         worked out again for every email, so a new Wi-Fi IP is picked up without
- *                         editing .env or restarting. Falls back to localhost when no LAN IP is found.
+ * <url>  -> that URL, as-is.
+ * auto   -> development only: this backend's temporary page at
+ *           http://<this PC's current LAN IPv4>:<PORT>/reset-password, worked out again for every
+ *           email, so a new Wi-Fi IP is picked up without editing .env or restarting. Falls back to
+ *           localhost when no LAN IP is found.
  *
  * The link is never built from the request's Host header: anyone can set that header, and
  * the reset email would then carry their link.
@@ -42,11 +45,18 @@ function lanIPv4(interfaces = os.networkInterfaces()) {
   return candidates[0]?.address ?? null;
 }
 
-/** The reset page URL (without the token) to put in emails right now. */
-function resetPageUrl({ interfaces } = {}) {
-  if (config.webResetUrl !== 'auto') return config.webResetUrl;
+/**
+ * The reset page URL (without the token) to put in an email right now.
+ * @param {{ audience?: 'app'|'web', interfaces?: object }} [options]
+ */
+function resetPageUrl({ audience = 'app', interfaces } = {}) {
+  const setting = audience === 'web' ? config.webResetUrl : config.appResetUrl;
+  if (setting !== 'auto') return setting;
   const host = lanIPv4(interfaces) || 'localhost';
   return `http://${host}:${config.port}${RESET_PATH}`;
 }
 
-module.exports = { resetPageUrl, lanIPv4 };
+/** Reset page for an account role: app users -> 'app', NGO / admin -> 'web'. */
+const audienceForRole = (role) => (role === 'user' ? 'app' : 'web');
+
+module.exports = { resetPageUrl, audienceForRole, lanIPv4 };

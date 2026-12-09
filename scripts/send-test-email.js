@@ -27,7 +27,7 @@ async function main() {
     return;
   }
 
-  const link = new URL(resetPageUrl());
+  const link = new URL(resetPageUrl({ audience: 'app' })); // the sample is the app user email
   link.searchParams.set('token', 'test-email-dummy-token');
   const email = passwordResetEmail({ link: link.toString(), forAppUser: true, ttlMinutes: 30 });
 

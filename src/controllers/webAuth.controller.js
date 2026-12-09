@@ -2,6 +2,8 @@
 
 const webAuthService = require('../services/webAuth.service');
 const passwordResetService = require('../services/passwordReset.service');
+const config = require('../config');
+const emailOtpService = require('../services/emailOtp.service');
 const { buildWebAccount, buildWelcome } = require('../services/webAccount.service');
 const { requestMeta } = require('../services/token.service');
 const { checkCertificateFile } = require('../middleware/upload');
@@ -29,6 +31,20 @@ async function ngoSignup(req, res) {
     certificate = { path: req.file.path, size: req.file.size, mime };
   }
   return sendSession(res, await webAuthService.ngoSignup(req.body, requestMeta(req), certificate), 201);
+}
+
+// W2a POST /web/auth/ngo/signup/send-otp -> { email, expiresIn, resendIn } (portal contract)
+async function ngoSignupSendOtp(req, res) {
+  const { email } = req.body;
+  const sent = await emailOtpService.sendCode({ email, purpose: 'ngo_signup' });
+  return sendSuccess(res, { email, expiresIn: sent.expiresIn, resendIn: sent.resendAfter });
+}
+
+// W2b POST /web/auth/ngo/signup/verify-otp -> { verificationToken, expiresIn } for W2
+async function ngoSignupVerifyOtp(req, res) {
+  const { email, otp } = req.body;
+  const { verificationToken } = await emailOtpService.verifyCode({ email, code: otp, purpose: 'ngo_signup' });
+  return sendSuccess(res, { verificationToken, expiresIn: config.otp.verificationTokenSeconds });
 }
 
 // W3 POST /web/auth/admin/signup
@@ -70,4 +86,6 @@ async function forgotPassword(req, res) {
   return sendSuccess(res, await passwordResetService.requestReset(req.body));
 }
 
-module.exports = { login, ngoSignup, adminSignup, refresh, logout, me, forgotPassword };
+module.exports = {
+  login, ngoSignup, ngoSignupSendOtp, ngoSignupVerifyOtp, adminSignup, refresh, logout, me, forgotPassword,
+};

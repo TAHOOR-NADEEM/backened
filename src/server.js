@@ -19,8 +19,9 @@ const server = app.listen(config.port, config.host, (err) => {
   }
   console.log(`Cipher API listening on http://${config.host}:${config.port}${config.apiPrefix}`);
   console.log(`Health check: http://localhost:${config.port}${config.apiPrefix}/health`);
-  const auto = config.webResetUrl === 'auto' ? ' (auto: follows the current IP of this PC)' : '';
-  console.log(`Reset links point to: ${resetPageUrl()}${auto}`);
+  const auto = (v) => (v === 'auto' ? ' (auto: follows the current IP of this PC)' : '');
+  console.log(`Reset links, app users: ${resetPageUrl({ audience: 'app' })}${auto(config.appResetUrl)}`);
+  console.log(`Reset links, NGO/admin: ${resetPageUrl({ audience: 'web' })}${auto(config.webResetUrl)}`);
   // Check SMTP in the background; a failure only logs a warning.
   verifyEmailTransport();
   jobs = startJobs();

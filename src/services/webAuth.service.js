@@ -15,6 +15,7 @@ const ERROR_CODES = require('../utils/errorCodes');
 const tokenService = require('./token.service');
 const sessionService = require('./session.service');
 const { buildWebAccount } = require('./webAccount.service');
+const verificationToken = require('./emailVerificationToken.service');
 const storage = require('./storage');
 
 const BCRYPT_COST = 12;
@@ -87,11 +88,19 @@ function mapUniqueViolation(err) {
 /**
  * W2. The NGO is created as 'pending_approval' and logged in straight away (user decision):
  * it lands on its dashboard, which shows "pending" until an admin approves it.
+ * Requires the emailVerificationToken from POST /web/auth/ngo/signup/verify-otp
+ * (403 EMAIL_NOT_VERIFIED / VERIFICATION_EXPIRED), checked before EMAIL_TAKEN and
+ * REGISTRATION_NUMBER_TAKEN. The token is used up only when the NGO is created, so the
+ * portal can fix another field (e.g. a taken registration number) and resubmit with the
+ * same token, without a new code. The account is created with is_verified = TRUE.
  * @param {object} input validated ngoSignupBody
  * @param {object} meta request meta (user agent, ip)
  * @param {{ path: string, size: number, mime: string }|null} [certificate] checked temp file
  */
 async function ngoSignup(input, meta, certificate = null) {
+  const verified = verificationToken.check(input.emailVerificationToken, input.email, 'ngo_signup');
+  await verificationToken.assertUnused(verified);
+
   await assertEmailFree(db, input.email);
   const { rowCount } = await db.query(
     'SELECT 1 FROM ngo_profiles WHERE lower(registration_number) = lower($1)',
@@ -103,9 +112,10 @@ async function ngoSignup(input, meta, certificate = null) {
   let certificateKey = null;
   try {
     return await db.withTransaction(async (tx) => {
+      await verificationToken.consume(tx, verified); // rolled back if the sign-up fails
       const { rows: [account] } = await tx.query(
         `INSERT INTO accounts (email, password_hash, role, status, is_verified, last_login_at)
-         VALUES ($1, $2, 'ngo', 'pending_approval', FALSE, now())
+         VALUES ($1, $2, 'ngo', 'pending_approval', TRUE, now())
          RETURNING id, role`,
         [input.email, passwordHash],
       );

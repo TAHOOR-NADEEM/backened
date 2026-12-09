@@ -2,7 +2,7 @@
 
 REST API for **Cipher**, a women's safety Android app disguised as a calculator, and its Admin/NGO web portal.
 
-- Contract: [`docs/api-spec.pdf`](docs/api-spec.pdf) (33 endpoints) plus the 2 email OTP endpoints. **Out of scope:** B1 `POST /alerts/sos` (triggering an SOS) and C8 `POST /evidence/:id/file` (uploading that SOS's recording). The app only shows alert history (C11/C12), which comes from seeded data.
+- Contract: [`docs/api-spec.pdf`](docs/api-spec.pdf) (33 endpoints) plus the 2 app email OTP endpoints and the 2 NGO sign-up email OTP endpoints (`/web/auth/ngo/signup/send-otp`, `/verify-otp`; W2 requires their token). **Out of scope:** B1 `POST /alerts/sos` (triggering an SOS) and C8 `POST /evidence/:id/file` (uploading that SOS's recording). The app only shows alert history (C11/C12), which comes from seeded data.
 - Stack: Node.js 26, Express 5 (CommonJS), PostgreSQL 18 via `pg` (raw SQL), zod, jest + supertest.
 - Base URL: `http://localhost:5000/api/v1` (Android emulator: `http://10.0.2.2:5000/api/v1`).
 
@@ -100,7 +100,7 @@ npm test
 - Runs jest + supertest against **`cipher_db_test`** (never your dev data). The test database is created and migrated automatically; every test file starts with empty tables.
 - Tests never send real email: email is forced to console mode, payments use the mock gateway.
 - Uploaded test files go to a temp folder that is deleted after the run.
-- `tests/contract.test.js` walks all 33 in-scope endpoints (B1 and C8 are out of scope) and checks every response against the spec shapes (camelCase, nulls present, money as numbers, ISO dates with `Z`, no secrets).
+- `tests/contract.test.js` walks all 35 in-scope endpoints (B1 and C8 are out of scope) and checks every response against the spec shapes (camelCase, nulls present, money as numbers, ISO dates with `Z`, no secrets).
 
 ---
 
@@ -111,7 +111,7 @@ npm test
 | **Email** (password reset) | `EMAIL_MODE=console`: printed in the server terminal | `EMAIL_MODE=smtp` + `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Already works with SMTP (e.g. Gmail App Password). For production use a domain + service (Brevo/SendGrid) for a real `no-reply@` address. |
 | **Payments** (C18) | **Card only for now** (JazzCash/Easypaisa return `400` with `fields.method`; turn them back on in `ENABLED_METHODS`, `src/validators/payments.validators.js`). `PAYMENT_GATEWAY=mock`: card last-4 `0000` → declined; `9999` → gateway outage (502); else success | `PAYMENT_GATEWAY=<name>` | Add `src/services/payments/gateways/<name>.js` (`charge(...) → { status, gatewayRef, failureReason }`), register it in `src/services/payments/index.js`, replace the placeholder `POST /webhooks/payments/:gateway` (`PAYMENT_WEBHOOK_SECRET`) with the gateway's signed callback, implement auto-renew charging (TODO in `src/jobs/subscriptionExpiry.js`) and set `supportsRenewals = true` in the gateway file. |
 | **File storage** (evidence) | `STORAGE_DRIVER=local`, files in `UPLOAD_DIR` (default `uploads/`) | `STORAGE_DRIVER=<name>` | Add `src/services/storage/drivers/<name>.js` (S3-compatible: `save`, `open`, `remove`) and register it. |
-| **Reset password page** | Temporary HTML page served by this backend at `/reset-password` (`WEB_RESET_URL=http://localhost:5000/reset-password`, or `WEB_RESET_URL=auto` in development so links follow this PC's current Wi-Fi IP and open on a phone; the server prints the link base at startup) | `WEB_RESET_URL` | Point it to the web portal's page once it exists, then delete `src/routes/resetPage.routes.js` and `src/public/reset-password/`. |
+| **Reset password links** | By account role. **App users:** the HTML page served by this backend at `/reset-password` (`APP_RESET_URL=auto`, the default: links follow this PC's current Wi-Fi IP so they open on the phone). **NGO / admin:** the web portal's page (`WEB_RESET_URL`, default `<WEB_ORIGIN>/reset-password` = `http://localhost:5173/reset-password`). The server prints both at startup. | `APP_RESET_URL`, `WEB_RESET_URL` | Set both to the real https URLs (`auto` is refused in production). The backend page stays for app users unless the app gets its own reset screen. |
 
 Other temporary code, marked `TODO(remove)`: C7 still accepts JSON `{ type, source }` (the app's simulated capture). Remove it when the app uploads multipart.
 

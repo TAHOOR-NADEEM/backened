@@ -2,10 +2,17 @@
 
 /**
  * Email OTP before sign-up (email OTP handoff, Dec 2026).
+ * purpose 'signup': app sign-up (POST /auth/email-otp/send + /verify, then A3).
+ * purpose 'ngo_signup': web portal NGO sign-up (POST /web/auth/ngo/signup/send-otp +
+ * /verify-otp, then W2). Same rules for both; codes and tokens are kept per purpose, the
+ * 5-sends-per-15-minutes limit counts all sends to an email. The verify errors differ per
+ * flow: the app keeps the handoff's codes, the NGO flow follows the portal's API_CONTRACT.md
+ * (user decision, Dec 2026), see VERIFY_ERRORS.
  *
  *   sendCode   POST /auth/email-otp/send:   6-digit code from crypto.randomInt, only its
  *              HMAC-SHA256 (OTP_SECRET) stored, one live code per email + purpose (a new
- *              code replaces the old one), 60 s between sends, 5 sends per email per hour.
+ *              code replaces the old one), 60 s between sends, 5 sends per email per 15 min
+ *              (429 with Retry-After).
  *   verifyCode POST /auth/email-otp/verify: constant-time compare, 5 wrong tries lock the
  *              code, a correct code is deleted (works once) and returns a verification
  *              token for A3 (see emailVerificationToken.service).
@@ -28,14 +35,37 @@ const hashCode = (code) => crypto.createHmac('sha256', config.otp.secret).update
 const sameHash = (a, b) => crypto.timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
 const newCode = () => String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
 
-const tooMany = (message) => new AppError(429, ERROR_CODES.TOO_MANY_REQUESTS, message);
+const tooMany = (message, retryAfter) =>
+  new AppError(429, ERROR_CODES.TOO_MANY_REQUESTS, message, undefined, { retryAfter });
+
+const attemptsLeft = (left) => `Incorrect code. ${left} attempt${left === 1 ? '' : 's'} left.`;
+const RESEND_HINT = 'Tap "Resend code" to get a new one.';
+
+/** Verify errors per flow: the app's (email OTP handoff) and the portal's (API_CONTRACT.md). */
+const VERIFY_ERRORS = {
+  signup: {
+    not_found: () =>
+      new AppError(400, ERROR_CODES.OTP_NOT_FOUND, 'No code was requested for this email. Tap "Resend code".'),
+    expired: () => new AppError(410, ERROR_CODES.OTP_EXPIRED, `This code has expired. ${RESEND_HINT}`),
+    locked: () => new AppError(429, ERROR_CODES.OTP_LOCKED, 'Too many wrong attempts. Request a new code.'),
+    wrong: (left) => new AppError(400, ERROR_CODES.INVALID_OTP, attemptsLeft(left), { code: 'Incorrect code' }),
+  },
+  ngo_signup: {
+    // "expired or no code" share one answer in the portal contract.
+    not_found: () => new AppError(400, ERROR_CODES.OTP_EXPIRED, `This code has expired. ${RESEND_HINT}`),
+    expired: () => new AppError(400, ERROR_CODES.OTP_EXPIRED, `This code has expired. ${RESEND_HINT}`),
+    locked: () =>
+      new AppError(400, ERROR_CODES.OTP_ATTEMPTS_EXCEEDED, 'Too many wrong attempts. Request a new code.'),
+    wrong: (left) => new AppError(400, ERROR_CODES.OTP_INVALID, attemptsLeft(left), { otp: attemptsLeft(left) }),
+  },
+};
 
 /**
- * @param {{ email: string, purpose: 'signup' }} input  email already normalised
+ * @param {{ email: string, purpose: 'signup'|'ngo_signup' }} input  email already normalised
  * @returns {Promise<{ message: string, expiresIn: number, resendAfter: number }>}
  */
 async function sendCode({ email, purpose }) {
-  const { ttlSeconds, resendSeconds, sendsPerEmailPerHour } = config.otp;
+  const { ttlSeconds, resendSeconds, sendsPerEmail, sendsWindowSeconds } = config.otp;
   const code = newCode();
   const codeHash = hashCode(code);
 
@@ -47,19 +77,24 @@ async function sendCode({ email, purpose }) {
     if (taken.rowCount > 0) throw emailTaken();
 
     const prev = await client.query(
-      `SELECT sent_at > now() - make_interval(secs => $3) AS too_soon
+      `SELECT extract(epoch FROM sent_at + make_interval(secs => $3) - now())::float AS wait
          FROM email_otps WHERE email = $1 AND purpose = $2`,
       [email, purpose, resendSeconds],
     );
-    if (prev.rows[0]?.too_soon) throw tooMany('Please wait a minute before requesting another code.');
+    if (prev.rows[0] && prev.rows[0].wait > 0) {
+      throw tooMany('Please wait a minute before requesting another code.', prev.rows[0].wait);
+    }
 
-    const lastHour = await client.query(
-      `SELECT count(*)::int AS n FROM email_otp_sends
-        WHERE email = $1 AND sent_at > now() - interval '1 hour'`,
-      [email],
+    // Seconds until the oldest send in the window drops out (only when the window is full).
+    const recent = await client.query(
+      `SELECT count(*)::int AS n,
+              extract(epoch FROM min(sent_at) + make_interval(secs => $2) - now())::float AS wait
+         FROM email_otp_sends
+        WHERE email = $1 AND sent_at > now() - make_interval(secs => $2)`,
+      [email, sendsWindowSeconds],
     );
-    if (lastHour.rows[0].n >= sendsPerEmailPerHour) {
-      throw tooMany('Too many codes requested. Please try again in an hour.');
+    if (recent.rows[0].n >= sendsPerEmail) {
+      throw tooMany('Too many codes requested. Please try again in 15 minutes.', recent.rows[0].wait);
     }
 
     await client.query(
@@ -95,7 +130,7 @@ async function sendCode({ email, purpose }) {
 }
 
 /**
- * @param {{ email: string, code: string, purpose: 'signup' }} input  email already normalised
+ * @param {{ email: string, code: string, purpose: 'signup'|'ngo_signup' }} input  email already normalised
  * @returns {Promise<{ verificationToken: string }>}
  */
 async function verifyCode({ email, code, purpose }) {
@@ -138,23 +173,8 @@ async function verifyCode({ email, code, purpose }) {
     return { kind: 'ok' };
   });
 
-  switch (outcome.kind) {
-    case 'not_found':
-      throw new AppError(400, ERROR_CODES.OTP_NOT_FOUND, 'No code was requested for this email. Tap "Resend code".');
-    case 'expired':
-      throw new AppError(410, ERROR_CODES.OTP_EXPIRED, 'This code has expired. Tap "Resend code" to get a new one.');
-    case 'locked':
-      throw new AppError(429, ERROR_CODES.OTP_LOCKED, 'Too many wrong attempts. Request a new code.');
-    case 'wrong':
-      throw new AppError(
-        400,
-        ERROR_CODES.INVALID_OTP,
-        `Incorrect code. ${outcome.left} attempt${outcome.left === 1 ? '' : 's'} left.`,
-        { code: 'Incorrect code' },
-      );
-    default:
-      return { verificationToken: verificationToken.sign(email) };
-  }
+  if (outcome.kind !== 'ok') throw VERIFY_ERRORS[purpose][outcome.kind](outcome.left);
+  return { verificationToken: verificationToken.sign(email, purpose) };
 }
 
 module.exports = { sendCode, verifyCode, hashCode };

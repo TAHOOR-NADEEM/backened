@@ -27,6 +27,15 @@ function emailVerificationTokenFor(email) {
   return sign(String(email).trim().toLowerCase());
 }
 
+/**
+ * A valid NGO sign-up emailVerificationToken (W2), as POST /web/auth/ngo/signup/verify-otp
+ * issues it. Tests of those endpoints live in tests/ngoSignupOtp.test.js.
+ */
+function ngoVerificationTokenFor(email) {
+  const { sign } = require('../../src/services/emailVerificationToken.service');
+  return sign(String(email).trim().toLowerCase(), 'ngo_signup');
+}
+
 let counter = 0;
 /**
  * A valid A3 register body; override any field. Each call gets a unique email and a
@@ -150,5 +159,6 @@ const USER_KEYS = [
 const ISO_Z = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 module.exports = {
-  seedDemo, registerBody, registerUser, emailVerificationTokenFor, insertAlert, DEMO_USER, USER_KEYS, ISO_Z,
+  seedDemo, registerBody, registerUser, emailVerificationTokenFor, ngoVerificationTokenFor, insertAlert,
+  DEMO_USER, USER_KEYS, ISO_Z,
 };

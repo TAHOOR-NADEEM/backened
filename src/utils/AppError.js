@@ -11,13 +11,15 @@ class AppError extends Error {
    * @param {string} code   error.code from spec section 9
    * @param {string} message shown to the end user as-is
    * @param {Record<string, string>} [fields] per-field messages keyed by request field name
+   * @param {{ retryAfter?: number }} [options] retryAfter: seconds, sent as the Retry-After header
    */
-  constructor(status, code, message, fields) {
+  constructor(status, code, message, fields, options = {}) {
     super(message);
     this.name = 'AppError';
     this.status = status;
     this.code = code;
     if (fields && Object.keys(fields).length > 0) this.fields = fields;
+    if (Number.isFinite(options.retryAfter)) this.retryAfter = Math.max(1, Math.ceil(options.retryAfter));
   }
 }
 

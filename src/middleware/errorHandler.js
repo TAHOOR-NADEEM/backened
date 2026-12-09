@@ -59,6 +59,7 @@ function errorHandler(err, req, res, next) {
   if (res.headersSent) return next(err);
 
   if (err instanceof AppError) {
+    if (err.retryAfter) res.set('Retry-After', String(err.retryAfter));
     return sendError(res, err.status, err.code, err.message, err.fields);
   }
 

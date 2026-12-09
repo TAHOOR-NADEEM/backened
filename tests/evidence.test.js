@@ -22,6 +22,14 @@ const EVIDENCE_KEYS = [
 const auth = (token) => ({ Authorization: `Bearer ${token}` });
 const fileOnDisk = (userId, evidenceId) => path.join(config.storage.uploadDir, userId, `${evidenceId}.bin`);
 const tempFiles = () => fs.readdirSync(path.join(config.storage.uploadDir, 'tmp'));
+/**
+ * Temp files left after the response. The upload middleware deletes them when the response
+ * ends, which can finish a moment after the client has the answer, so wait up to 2 s.
+ */
+async function settledTempFiles() {
+  for (let i = 0; i < 40 && tempFiles().length > 0; i += 1) await new Promise((r) => setTimeout(r, 50));
+  return tempFiles();
+}
 
 /** Body as a Buffer for file downloads; JSON error envelopes are still parsed as JSON. */
 const binary = (res, cb) => {
@@ -107,7 +115,7 @@ describe('photo upload, list, download, delete', () => {
     expect(stored.equals(bytes)).toBe(true);
     const { rows: [row] } = await pool.query('SELECT storage_key, iv FROM evidence WHERE id = $1', [evidence.id]);
     expect(row).toEqual({ storage_key: `${owner.user.id}/${evidence.id}.bin`, iv: IV });
-    expect(tempFiles()).toEqual([]); // temp upload moved, nothing left behind
+    expect(await settledTempFiles()).toEqual([]); // temp upload moved, nothing left behind
   });
 
   it('C6 lists it', async () => {
@@ -177,14 +185,14 @@ describe('C7 POST /evidence', () => {
     expectError(res, 413, 'FILE_TOO_LARGE');
     const after = (await pool.query('SELECT count(*)::int AS n FROM evidence WHERE user_id = $1', [owner.user.id])).rows[0].n;
     expect(after).toBe(before);
-    expect(tempFiles()).toEqual([]);
+    expect(await settledTempFiles()).toEqual([]);
   });
 
   it('accepts audio between 25 and 50 MB but rejects audio over 50 MB with 413', async () => {
     await upload(owner.accessToken, { type: 'audio', source: 'manual', iv: IV }, Buffer.alloc(26 * MB)).expect(201);
     const res = await upload(owner.accessToken, { type: 'audio', source: 'manual', iv: IV }, Buffer.alloc(50 * MB + 1));
     expectError(res, 413, 'FILE_TOO_LARGE');
-    expect(tempFiles()).toEqual([]);
+    expect(await settledTempFiles()).toEqual([]);
   });
 
   it('returns 415 UNSUPPORTED_TYPE for a file whose content type does not fit', async () => {
@@ -217,7 +225,7 @@ describe('C7 POST /evidence', () => {
       .attach('photo', Buffer.from('x'), 'a.bin');
     expectError(wrongField, 400, 'VALIDATION_ERROR');
     expect(wrongField.body.error.fields).toEqual({ file: expect.any(String) });
-    expect(tempFiles()).toEqual([]);
+    expect(await settledTempFiles()).toEqual([]);
   });
 
   it('rejects uploads without a token before storing anything', async () => {
@@ -225,7 +233,7 @@ describe('C7 POST /evidence', () => {
     expectError(res, 401, 'INVALID_TOKEN');
     const ngo = signAccessToken({ id: crypto.randomUUID(), role: 'ngo' });
     expectError(await request(app).get(API).set(auth(ngo)), 403, 'FORBIDDEN');
-    expect(tempFiles()).toEqual([]);
+    expect(await settledTempFiles()).toEqual([]);
   });
 });
 

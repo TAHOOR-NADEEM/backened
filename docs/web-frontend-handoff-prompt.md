@@ -54,7 +54,7 @@ Do not add a `cookieDomainRewrite`: the backend's cookie has no Domain, so it is
 **4. Test accounts and data:**
 - **Admin:** the seeded admin email and password come from the backend developer (sent privately). Admin sign-up (W3) needs the **invite code**, also sent privately.
 - **NGO:** sign up through the portal; the NGO is `pending_approval`. To see the approved landing page, ask the backend developer to approve it (`npm run ngo:status -- <email> approve` on the backend PC). Reload: the status becomes `active`.
-- **Password reset emails are real** (sent from the Cipher Gmail account), so use an inbox you can open. Until your reset page is connected, the link opens the backend's temporary page at `http://localhost:5000/reset-password`, which only works on the backend PC.
+- **Password reset emails are real** (sent from the Cipher Gmail account), so use an inbox you can open. For NGO and admin accounts the link opens **your** page: `http://localhost:5173/reset-password?token=…` (app users get the backend's own page instead).
 
 **Alternative (only if you have the backend repo):** run the backend on your own laptop (README: Node 26, PostgreSQL 18, `.env`, `npm run migrate`, `npm run seed`, `npm run dev`) and set `VITE_BACKEND_URL=http://localhost:5000`. Same steps otherwise.
 
@@ -150,10 +150,22 @@ Request: `{ "email": string, "password": string }`
 
 A **pending** NGO is **not** rejected: W1 returns `200` with `account.status: "pending_approval"`. (`ACCOUNT_PENDING` is not returned any more.)
 
+#### W2a / W2b: NGO sign-up email code (public)
+Shaped exactly like the portal's `API_CONTRACT.md`. W2 needs proof that the NGO owns the email.
+
+**W2a `POST /api/v1/web/auth/ngo/signup/send-otp`** — body `{ "email": "fatima@safehaven.org.pk" }` (other keys are ignored).
+`200`: `{ "email": "fatima@safehaven.org.pk", "expiresIn": 600, "resendIn": 60 }` (seconds). The email holds a random 6-digit code, valid **10 minutes**; only its hash is stored; a new code replaces the old one.
+Errors: `400 VALIDATION_ERROR` (`fields.email`), `409 EMAIL_TAKEN` (`fields.email`), `429 TOO_MANY_REQUESTS` with a **`Retry-After`** header (seconds): within 60 s of the last code, more than 5 codes per email in 15 minutes (shared with the app's sign-up codes), or more than 20 requests per IP per hour. `502 EMAIL_SEND_FAILED` (try again).
+
+**W2b `POST /api/v1/web/auth/ngo/signup/verify-otp`** — body `{ "email": "...", "otp": "048213" }` (a **string**, so leading zeros stay).
+`200`: `{ "verificationToken": "<opaque>", "expiresIn": 1800 }`. The code is used up; the token is valid 30 minutes, bound to that email, single use.
+Errors (all `400`): `VALIDATION_ERROR` (`fields.otp`: "Enter the 6-digit code"), `OTP_INVALID` ("Incorrect code. 4 attempts left.", same text in `fields.otp`), `OTP_EXPIRED` (expired, never requested, or already used: "Resend code"), `OTP_ATTEMPTS_EXCEEDED` (5th wrong code; the code is deleted, request a new one).
+
 #### W2 `POST /api/v1/web/auth/ngo/signup` (public)
 Request:
 | Field | Required | Rule |
 |---|---|---|
+| `emailVerificationToken` | yes | the `verificationToken` from W2b, for the **same email** (`verificationToken` is accepted as an alias). In multipart: a normal text field |
 | `contactPersonName` | yes | 3-100 chars |
 | `email` | yes | valid email, unique across all accounts |
 | `password` | yes | min 8, at least 1 upper, 1 lower, 1 digit, 1 symbol |
@@ -179,7 +191,8 @@ Request:
 
 Send JSON (no certificate) or `multipart/form-data` (with or without the certificate).
 `201` + cookie: `{ "account": WebAccount (status "pending_approval"), "tokens": {...} }`: the NGO is **logged in straight away** and goes to its landing page, which shows that the request was sent and is pending.
-Errors: `400 VALIDATION_ERROR` (`fields.<name>` for each bad field; array items as `languages.1`), `409 EMAIL_TAKEN` (`fields.email`), `409 REGISTRATION_NUMBER_TAKEN` (`fields.registrationNumber`), `413 FILE_TOO_LARGE` / `415 UNSUPPORTED_TYPE` (`fields.registrationCertificate`).
+The token is checked after field validation and before the email / registration number checks: missing, unknown, expired (over 30 minutes), already used or for another email → `403 EMAIL_NOT_VERIFIED` (send the user back to the code step). It is **used up only when the NGO is created**: after a `400`/`409`/`413`/`415`, fix the field and resubmit with the **same** token, no new code needed. The account is stored as email-verified.
+Errors: `403 EMAIL_NOT_VERIFIED`, `400 VALIDATION_ERROR` (`fields.<name>` for each bad field; array items as `languages.1`), `409 EMAIL_TAKEN` (`fields.email`), `409 REGISTRATION_NUMBER_TAKEN` (`fields.registrationNumber`), `413 FILE_TOO_LARGE` / `415 UNSUPPORTED_TYPE` (`fields.registrationCertificate`).
 
 #### W3 `POST /api/v1/web/auth/admin/signup` (public, invite only)
 Request: `{ "name": string (3-100), "email": string, "password": string (same rule), "inviteCode": string }`
@@ -219,10 +232,10 @@ No body. `200 { "success": true, "data": null }`. Clears the cookie. Always succ
 
 - The reset link is valid for 30 minutes and works once. After a reset, every session of that account is logged out.
 - After success, show "Go to login" for `ngo`/`admin`, and "Log in again in the Cipher app" for `user`.
-- **Right now** the emailed link opens a temporary page served by the backend (`http://<backend>:5000/reset-password?token=...`). When the portal has its own page, the backend will point the link to it, so tell us your route (see Part B).
+- For **NGO and admin** accounts the emailed link opens the portal's page `http://localhost:5173/reset-password?token=…` (backend setting `WEB_RESET_URL`). The link is chosen by the account's role, so an NGO gets it even if the request came from elsewhere. App users get the backend's own page, which opens on the phone.
 
 ### A.6 All error codes the portal can receive
-`VALIDATION_ERROR` (400), `RESET_TOKEN_INVALID` / `RESET_TOKEN_EXPIRED` (400), `INVALID_CREDENTIALS` (401), `TOKEN_EXPIRED` (401), `INVALID_TOKEN` (401), `REFRESH_TOKEN_INVALID` / `REFRESH_TOKEN_EXPIRED` / `REFRESH_TOKEN_REUSED` (401), `ACCOUNT_DISABLED` (401 on W4, 403 on W1), `FORBIDDEN` (403), `FILE_TOO_LARGE` (413), `UNSUPPORTED_TYPE` (415), `INVALID_INVITE_CODE` (403), `NOT_FOUND` (404), `EMAIL_TAKEN` (409), `REGISTRATION_NUMBER_TAKEN` (409), `TOO_MANY_REQUESTS` (429), `INTERNAL_ERROR` (500: "Something went wrong. Please try again."). No other codes exist. Show `error.message` to the user for codes you do not handle specially.
+`VALIDATION_ERROR` (400), `RESET_TOKEN_INVALID` / `RESET_TOKEN_EXPIRED` (400), `INVALID_CREDENTIALS` (401), `TOKEN_EXPIRED` (401), `INVALID_TOKEN` (401), `REFRESH_TOKEN_INVALID` / `REFRESH_TOKEN_EXPIRED` / `REFRESH_TOKEN_REUSED` (401), `ACCOUNT_DISABLED` (401 on W4, 403 on W1), `FORBIDDEN` (403), `FILE_TOO_LARGE` (413), `UNSUPPORTED_TYPE` (415), `INVALID_INVITE_CODE` (403), `NOT_FOUND` (404), `EMAIL_TAKEN` (409), `REGISTRATION_NUMBER_TAKEN` (409), `EMAIL_NOT_VERIFIED` (403), `OTP_INVALID` / `OTP_EXPIRED` / `OTP_ATTEMPTS_EXCEEDED` (400), `EMAIL_SEND_FAILED` (502), `TOO_MANY_REQUESTS` (429), `INTERNAL_ERROR` (500: "Something went wrong. Please try again."). No other codes exist. Show `error.message` to the user for codes you do not handle specially.
 
 ### A.7 Scope of the portal right now
 The portal is **only sign-up, login and one landing page** for now:
@@ -275,7 +288,9 @@ Logout (any landing) ──W5──► /login
 
 #### 3. NGO sign-up (`/signup/ngo`)
 - One form (or steps) with all W2 fields; the certificate upload is optional.
-- Submit → **W2** (JSON, or multipart when a certificate is attached).
+- Submit → **W2a** with the email → code screen (resend enabled after `resendIn` seconds, countdown from `expiresIn`, "Change email" goes back to the form with everything kept).
+- 6 digits entered → **W2b** → keep `verificationToken` → **W2** with it as `emailVerificationToken` (JSON, or multipart when a certificate is attached).
+- If W2 then fails on a field, show it on the form and resubmit with the same token (no new code) while it is under 30 minutes old; `403 EMAIL_NOT_VERIFIED` → back to the code step.
 - `201` → the NGO is **already logged in**: store the access token and go **straight to `/ngo`**. No separate success page and no reference number.
 - Errors: `fields` under the matching inputs (`email`, `registrationNumber`, `registrationCertificate`, `languages.1`, …). `409 EMAIL_TAKEN` → under email, with a "Log in instead" link. `409 REGISTRATION_NUMBER_TAKEN` → under registration number. `413`/`415` → under the certificate.
 

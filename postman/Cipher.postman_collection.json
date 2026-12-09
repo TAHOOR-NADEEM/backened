@@ -1397,7 +1397,7 @@
           }
         },
         {
-          "name": "W2 NGO sign up (random)",
+          "name": "W2a NGO sign-up: send email code",
           "event": [
             {
               "listen": "prerequest",
@@ -1410,6 +1410,114 @@
                 ]
               }
             },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client",
+                "value": "cipher-web"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/web/auth/ngo/signup/send-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "auth",
+                "ngo",
+                "signup",
+                "send-otp"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{ngoEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Makes a new random ngoEmail / ngoRegNo and emails a 6-digit code. With EMAIL_MODE=console the code is printed in the server terminal: put it in the otpCode collection variable, then run the verify request."
+          }
+        },
+        {
+          "name": "W2b NGO sign-up: verify email code",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const t = pm.response.json().data && pm.response.json().data.verificationToken;",
+                  "if (t) pm.collectionVariables.set('ngoVerificationToken', t);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Client",
+                "value": "cipher-web"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/web/auth/ngo/signup/verify-otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "web",
+                "auth",
+                "ngo",
+                "signup",
+                "verify-otp"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{ngoEmail}}\",\n  \"otp\": \"{{otpCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Saves ngoVerificationToken for W2 (valid 30 minutes, used up by a successful sign-up)."
+          }
+        },
+        {
+          "name": "W2 NGO sign up (after the email code)",
+          "event": [
             {
               "listen": "test",
               "script": {
@@ -1448,7 +1556,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"contactPersonName\": \"Fatima Malik\",\n  \"email\": \"{{ngoEmail}}\",\n  \"password\": \"Strong@123\",\n  \"organizationName\": \"Safe Haven Foundation\",\n  \"registrationNumber\": \"{{ngoRegNo}}\",\n  \"phone\": \"+924235761234\",\n  \"city\": \"Lahore\",\n  \"province\": \"Punjab\",\n  \"address\": \"21-A, Model Town\",\n  \"website\": \"https://safehaven.org.pk\"\n}",
+              "raw": "{\n  \"emailVerificationToken\": \"{{ngoVerificationToken}}\",\n  \"contactPersonName\": \"Fatima Malik\",\n  \"contactPersonDesignation\": \"Director\",\n  \"email\": \"{{ngoEmail}}\",\n  \"password\": \"Strong@123\",\n  \"organizationName\": \"Safe Haven Foundation\",\n  \"organizationType\": \"NGO\",\n  \"registrationNumber\": \"{{ngoRegNo}}\",\n  \"yearEstablished\": 2019,\n  \"phone\": \"+924235761234\",\n  \"helplineNumber\": \"0800-12345\",\n  \"is24x7\": false,\n  \"operatingHours\": \"Mon-Sat 9am-5pm\",\n  \"languages\": [\n    \"URDU\",\n    \"ENGLISH\"\n  ],\n  \"services\": [\n    \"LEGAL_AID\",\n    \"SHELTER\"\n  ],\n  \"city\": \"Lahore\",\n  \"province\": \"Punjab\",\n  \"address\": \"21-A, Model Town\",\n  \"postalCode\": \"54000\",\n  \"coverageAreas\": \"Lahore, Kasur\",\n  \"website\": \"https://safehaven.org.pk\",\n  \"acceptTerms\": true,\n  \"confirmAccuracy\": true,\n  \"consentConfidentiality\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1457,7 +1565,8 @@
             },
             "auth": {
               "type": "noauth"
-            }
+            },
+            "description": "Run the two NGO sign-up email code requests first (they set ngoEmail, ngoRegNo and ngoVerificationToken). Without a valid token: 403 EMAIL_NOT_VERIFIED."
           }
         },
         {
@@ -1870,6 +1979,10 @@
       "key": "emailVerificationToken",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "ngoVerificationToken",
+      "value": ""
     }
   ]
 }

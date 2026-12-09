@@ -1,13 +1,16 @@
 'use strict';
 
 // Every error.code the API may return (spec section 9, plus the email OTP handoff of
-// Dec 2026, which the app already branches on). Do not invent new ones.
+// Dec 2026, which the app already branches on, plus the two NGO sign-up OTP codes from the
+// web portal's API_CONTRACT.md, added with the user's approval). Do not invent new ones.
 const ERROR_CODES = Object.freeze({
   VALIDATION_ERROR: 'VALIDATION_ERROR', // 400
   RESET_TOKEN_INVALID: 'RESET_TOKEN_INVALID', // 400
   RESET_TOKEN_EXPIRED: 'RESET_TOKEN_EXPIRED', // 400
   INVALID_OTP: 'INVALID_OTP', // 400 (email OTP)
   OTP_NOT_FOUND: 'OTP_NOT_FOUND', // 400 (email OTP)
+  OTP_INVALID: 'OTP_INVALID', // 400 (NGO sign-up OTP: wrong code)
+  OTP_ATTEMPTS_EXCEEDED: 'OTP_ATTEMPTS_EXCEEDED', // 400 (NGO sign-up OTP: 5th wrong code)
   INVALID_CREDENTIALS: 'INVALID_CREDENTIALS', // 401
   TOKEN_EXPIRED: 'TOKEN_EXPIRED', // 401
   INVALID_TOKEN: 'INVALID_TOKEN', // 401
@@ -26,7 +29,7 @@ const ERROR_CODES = Object.freeze({
   NOT_ACTIVE: 'NOT_ACTIVE', // 409
   SUBSCRIPTION_EXPIRED: 'SUBSCRIPTION_EXPIRED', // 409
   AMOUNT_MISMATCH: 'AMOUNT_MISMATCH', // 409
-  OTP_EXPIRED: 'OTP_EXPIRED', // 410 (email OTP)
+  OTP_EXPIRED: 'OTP_EXPIRED', // 410 (app email OTP); 400 on the NGO sign-up OTP (portal contract)
   FILE_TOO_LARGE: 'FILE_TOO_LARGE', // 413
   UNSUPPORTED_TYPE: 'UNSUPPORTED_TYPE', // 415
   CONTACTS_COUNT: 'CONTACTS_COUNT', // 422

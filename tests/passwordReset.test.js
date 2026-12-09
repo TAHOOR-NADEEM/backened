@@ -56,7 +56,7 @@ describe('A4 POST /api/v1/auth/forgot-password', () => {
     expect(getOutbox()).toHaveLength(0);
   });
 
-  it('returns the same 200 for a real account and emails WEB_RESET_URL?token=<raw>', async () => {
+  it('returns the same 200 for a real account and emails the app reset page ?token=<raw>', async () => {
     const res = await forgot({ email: '  AYESHA@cipher.pk ', client: 'mobile' }).expect(200);
     expect(res.body).toEqual({ success: true, data: { message: FORGOT_MESSAGE } });
 
@@ -64,7 +64,7 @@ describe('A4 POST /api/v1/auth/forgot-password', () => {
     expect(mails).toHaveLength(1);
     expect(mails[0].to).toBe(DEMO_USER.email);
     const link = mails[0].text.match(/https?:\/\/\S+/)[0];
-    const page = resetPageUrl(); // WEB_RESET_URL, or this PC's LAN IP when it is 'auto'
+    const page = resetPageUrl({ audience: 'app' }); // APP_RESET_URL, or this PC's LAN IP when it is 'auto'
     expect(link.startsWith(`${page}?token=`)).toBe(true);
     const raw = new URL(link).searchParams.get('token');
     expect(raw).toMatch(/^[0-9a-f]{64}$/); // 32 random bytes
@@ -124,6 +124,31 @@ describe('A4 POST /api/v1/auth/forgot-password', () => {
     } finally {
       setRateLimitInTests(false);
     }
+  });
+  it('picks the page by role: app users get the app page, NGO / admin accounts the portal page', async () => {
+    const insert = (email, role) =>
+      pool.query(
+        `INSERT INTO accounts (email, password_hash, role, status, is_verified)
+         VALUES ($1, 'x', $2, 'active', TRUE)`,
+        [email, role],
+      );
+    const ngo = `ngo.reset.${Date.now()}@example.org`;
+    const admin = `admin.reset.${Date.now()}@cipher.pk`;
+    await insert(ngo, 'ngo');
+    await insert(admin, 'admin');
+    const linkFor = (to) => getOutbox().find((m) => m.to === to).text.match(/https?:\/\/\S+/)[0];
+
+    clearOutbox();
+    // Even when asked from the app (client mobile), an NGO / admin goes to the portal ...
+    await forgot({ email: ngo, client: 'mobile' }).expect(200);
+    await request(app).post('/api/v1/web/auth/forgot-password').send({ email: admin }).expect(200);
+    // ... and an app user asking from the portal still gets the page that opens on the phone.
+    await request(app).post('/api/v1/web/auth/forgot-password').send({ email: DEMO_USER.email }).expect(200);
+
+    const web = resetPageUrl({ audience: 'web' });
+    expect(linkFor(ngo).startsWith(`${web}?token=`)).toBe(true);
+    expect(linkFor(admin).startsWith(`${web}?token=`)).toBe(true);
+    expect(linkFor(DEMO_USER.email).startsWith(`${resetPageUrl({ audience: 'app' })}?token=`)).toBe(true);
   });
 });
 
@@ -279,15 +304,25 @@ describe('GET /reset-password (temporary page)', () => {
   });
 
   it('production keeps upgrade-insecure-requests and HSTS', async () => {
-    const saved = process.env.NODE_ENV;
+    const saved = {
+      NODE_ENV: process.env.NODE_ENV,
+      APP_RESET_URL: process.env.APP_RESET_URL,
+      WEB_RESET_URL: process.env.WEB_RESET_URL,
+    };
     let prodApp;
     try {
       process.env.NODE_ENV = 'production';
+      // Production needs real URLs (auto, as a dev .env may say, is refused).
+      process.env.APP_RESET_URL = 'https://api.cipher.pk/reset-password';
+      process.env.WEB_RESET_URL = 'https://portal.cipher.pk/reset-password';
       jest.isolateModules(() => {
         prodApp = require('../src/app');
       });
     } finally {
-      process.env.NODE_ENV = saved;
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
     }
     const page = await request(prodApp).get('/reset-password').expect(200);
     expect(page.headers['content-security-policy']).toMatch(/upgrade-insecure-requests/);

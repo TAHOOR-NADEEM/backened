@@ -19,7 +19,7 @@ const { sha256Hex } = require('./token.service');
 const { revokeAllForAccount } = require('./session.service');
 const { sendEmail } = require('./email.service');
 const { passwordResetEmail } = require('./emailTemplates');
-const { resetPageUrl } = require('../utils/resetPageUrl');
+const { resetPageUrl, audienceForRole } = require('../utils/resetPageUrl');
 
 const RESET_TOKEN_TTL_MIN = 30;
 const BCRYPT_COST = 12;
@@ -39,8 +39,9 @@ function maskEmail(email) {
   return `${email[0]}***${email.slice(at)}`;
 }
 
-function buildResetLink(rawToken) {
-  const url = new URL(resetPageUrl());
+/** App users get the app reset page, NGO / admin accounts the portal's (by role, not by client). */
+function buildResetLink(rawToken, role) {
+  const url = new URL(resetPageUrl({ audience: audienceForRole(role) }));
   url.searchParams.set('token', rawToken);
   return url.toString();
 }
@@ -73,7 +74,7 @@ async function requestReset({ email, client }) {
   });
 
   const resetMail = passwordResetEmail({
-    link: buildResetLink(rawToken),
+    link: buildResetLink(rawToken, account.role),
     forAppUser: client === 'mobile' && account.role === 'user',
     ttlMinutes: RESET_TOKEN_TTL_MIN,
   });

@@ -1,9 +1,10 @@
 'use strict';
 
 /**
- * Contract test (spec sections 2, 4-7, 9): walks all 33 in-scope checklist endpoints (31 from the
- * spec plus the 2 email OTP endpoints, E1 send and E2 verify; B1 SOS trigger and C8 SOS recording
- * upload are out of scope) in one flow and
+ * Contract test (spec sections 2, 4-7, 9): walks all 35 in-scope checklist endpoints (31 from the
+ * spec, the 2 app email OTP endpoints E1 send / E2 verify, and the 2 NGO sign-up OTP endpoints
+ * WE1 send-otp / WE2 verify-otp; B1 SOS trigger and C8 SOS recording upload are out of scope)
+ * in one flow and
  * checks every success body against the exact key sets of the spec objects, plus the global
  * rules: camelCase keys, optional values present as null (exact key sets), dates ISO with Z,
  * money as numbers, no secrets. Also: envelope on framework errors, no N+1 in alert lists.
@@ -57,6 +58,8 @@ const DATA = {
   A8: null,
   E1: { message: 'string', expiresIn: 'number', resendAfter: 'number' }, // POST /auth/email-otp/send
   E2: { verificationToken: 'string' }, // POST /auth/email-otp/verify
+  WE1: { email: 'string', expiresIn: 'number', resendIn: 'number' }, // W2a POST /web/auth/ngo/signup/send-otp
+  WE2: { verificationToken: 'string', expiresIn: 'number' }, // W2b POST /web/auth/ngo/signup/verify-otp
   C1: { user: 'User', emergencyContacts: ['Contact'], permissions: 'Permissions' },
   C2: { user: 'User' },
   C3: { emergencyContacts: ['Contact'] },
@@ -151,7 +154,7 @@ beforeAll(async () => {
   await seedDemo({ activity: true });
 });
 
-describe('all 33 in-scope checklist endpoints follow the spec shapes and conventions', () => {
+describe('all 35 in-scope checklist endpoints follow the spec shapes and conventions', () => {
   const s = {}; // shared state along the flow
 
   it('A1-A8 (app auth)', async () => {
@@ -241,7 +244,13 @@ describe('all 33 in-scope checklist endpoints follow the spec shapes and convent
   it('W1-W6 (web portal)', async () => {
     const agent = request.agent(app);
     const email = `ngo.${Date.now()}@example.org`;
+    clearOutbox();
+    expectContract('WE1', await request(app).post('/api/v1/web/auth/ngo/signup/send-otp').send({ email }));
+    const ngoCode = getOutbox()[0].text.match(/code is (\d{6})/)[1];
+    const we2 = await request(app).post('/api/v1/web/auth/ngo/signup/verify-otp').send({ email, otp: ngoCode });
+    expectContract('WE2', we2);
     expectContract('W2', await agent.post('/api/v1/web/auth/ngo/signup').send({
+      emailVerificationToken: we2.body.data.verificationToken,
       contactPersonName: 'Fatima Malik', email, password: 'Strong@123', organizationName: 'Safe Haven Foundation',
       registrationNumber: `NGO-${Date.now()}`, phone: '+924235761234', city: 'Lahore', province: 'Punjab',
       address: '21-A, Model Town', website: null,
@@ -260,11 +269,11 @@ describe('all 33 in-scope checklist endpoints follow the spec shapes and convent
 
   it('covered every checklist endpoint', () => {
     const all = [
-      ...Array.from({ length: 8 }, (_, i) => `A${i + 1}`), 'E1', 'E2',
+      ...Array.from({ length: 8 }, (_, i) => `A${i + 1}`), 'E1', 'E2', 'WE1', 'WE2',
       ...Array.from({ length: 18 }, (_, i) => `C${i + 1}`).filter((id) => id !== 'C8'),
       ...Array.from({ length: 6 }, (_, i) => `W${i + 1}`),
     ];
-    expect(all).toHaveLength(33);
+    expect(all).toHaveLength(35);
     expect(all.filter((id) => !checked.has(id))).toEqual([]);
   });
 });

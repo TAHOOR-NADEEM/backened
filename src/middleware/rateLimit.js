@@ -10,8 +10,9 @@
  * are never locked out, while password guessing still stops after 5 tries. Once blocked,
  * even the right password gets 429 until the window has passed.
  * Forgot-password counts every request, because it always answers 200.
- * POST /auth/email-otp/send: 20 per IP per hour, every request counts (the 60 s resend gap
- * and 5 per email per hour are enforced in emailOtp.service from the database).
+ * POST /auth/email-otp/send and /web/auth/ngo/signup/send-otp: 20 per IP per hour (shared), every
+ * request counts (the 60 s resend gap
+ * and 5 per email per 15 minutes are enforced in emailOtp.service from the database).
  *
  * Disabled when NODE_ENV=test unless a test calls setRateLimitInTests(true).
  */

@@ -15,8 +15,12 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters'),
   ADMIN_INVITE_CODE: z.string().min(1),
   WEB_ORIGIN: z.string().url(),
-  // 'auto' (development only) = this PC's current LAN IP, see src/utils/resetPageUrl.js.
-  WEB_RESET_URL: z.union([z.literal('auto'), z.string().url()]).default('http://localhost:5000/reset-password'),
+  // Password reset links (src/utils/resetPageUrl.js). 'auto' (development only) = this backend's
+  // temporary page at this PC's current LAN IP.
+  //   APP_RESET_URL: app users (opened on the phone). Default auto.
+  //   WEB_RESET_URL: NGO / admin accounts (the web portal's page). Default <WEB_ORIGIN>/reset-password.
+  APP_RESET_URL: z.union([z.literal('auto'), z.string().url()]).default('auto'),
+  WEB_RESET_URL: z.union([z.literal('auto'), z.string().url()]).optional(),
   STORAGE_DRIVER: z.enum(['local']).default('local'),
   UPLOAD_DIR: z.string().trim().min(1).default('uploads'),
   PAYMENT_GATEWAY: z.string().trim().min(1).default('mock'),
@@ -44,8 +48,12 @@ const envSchema = z.object({
       message: 'JWT_ACCESS_SECRET, OTP_SECRET and EMAIL_VERIFY_SECRET must all be different',
     });
   }
-  if (e.NODE_ENV === 'production' && e.WEB_RESET_URL === 'auto') {
-    ctx.addIssue({ code: 'custom', path: ['WEB_RESET_URL'], message: 'must be the real https URL in production, not auto' });
+  if (e.NODE_ENV === 'production') {
+    for (const key of ['APP_RESET_URL', 'WEB_RESET_URL']) {
+      if (e[key] === 'auto') {
+        ctx.addIssue({ code: 'custom', path: [key], message: 'must be the real https URL in production, not auto' });
+      }
+    }
   }
   if (e.EMAIL_MODE !== 'smtp' || e.NODE_ENV === 'test') return;
   if (!e.SMTP_HOST) ctx.addIssue({ code: 'custom', path: ['SMTP_HOST'], message: 'is required when EMAIL_MODE=smtp' });
@@ -80,14 +88,17 @@ const config = Object.freeze({
   jwtAccessSecret: env.JWT_ACCESS_SECRET,
   adminInviteCode: env.ADMIN_INVITE_CODE,
   webOrigin: env.WEB_ORIGIN,
-  webResetUrl: env.WEB_RESET_URL,
+  appResetUrl: env.APP_RESET_URL,
+  webResetUrl: env.WEB_RESET_URL ?? new URL('/reset-password', env.WEB_ORIGIN).toString(),
   otp: Object.freeze({
     secret: env.OTP_SECRET,
     verifySecret: env.EMAIL_VERIFY_SECRET,
     ttlSeconds: env.OTP_TTL_SECONDS,
     resendSeconds: env.OTP_RESEND_SECONDS,
     maxAttempts: env.OTP_MAX_ATTEMPTS,
-    sendsPerEmailPerHour: 5,
+    // 5 codes per email per 15 minutes, app and NGO sign-up together (portal contract).
+    sendsPerEmail: 5,
+    sendsWindowSeconds: 15 * 60,
     sendsPerIpPerHour: 20,
     verificationTokenSeconds: 30 * 60,
   }),

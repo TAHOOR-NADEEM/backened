@@ -42,15 +42,6 @@ const toEvidence = (row) => ({
   uploadStatus: row.upload_status,
 });
 
-/** One evidence item of the user, or null. */
-async function buildEvidence(evidenceId, userId, executor = db) {
-  const { rows } = await executor.query(
-    `SELECT ${EVIDENCE_COLUMNS} FROM evidence WHERE id = $1 AND user_id = $2`,
-    [evidenceId, userId],
-  );
-  return rows[0] ? toEvidence(rows[0]) : null;
-}
-
 /** The evidence linked to an alert (the SOS recording), or null. */
 async function buildEvidenceForAlert(alertId, userId, executor = db) {
   const { rows } = await executor.query(
@@ -192,7 +183,6 @@ module.exports = {
   EVIDENCE_COLUMNS,
   DEFAULT_TITLES,
   toEvidence,
-  buildEvidence,
   buildEvidenceForAlert,
   listEvidence,
   createEvidence,

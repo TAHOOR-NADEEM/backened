@@ -96,14 +96,20 @@ const ngoSignupBody = z
     acceptTerms: mustAgree('you accept the terms'),
     confirmAccuracy: mustAgree('the information is accurate'),
     consentConfidentiality: mustAgree('you agree to keep survivor information confidential'),
+    // From POST /web/auth/ngo/signup/verify-otp. Never a 400: a missing or malformed token is
+    // checked by the service and answers 403 EMAIL_NOT_VERIFIED (same rule as A3).
+    // `verificationToken` (the verify-otp response key) is accepted as an alias.
+    emailVerificationToken: z.string().trim().max(4096).optional().catch(undefined),
+    verificationToken: z.string().trim().max(4096).optional().catch(undefined),
   })
   .superRefine((b, ctx) => {
     if (!b.is24x7 && !b.operatingHours) {
       ctx.addIssue({ code: 'custom', path: ['operatingHours'], message: 'Operating hours are required when not 24/7' });
     }
   })
-  .transform((b) => ({
+  .transform(({ verificationToken, ...b }) => ({
     ...b,
+    emailVerificationToken: b.emailVerificationToken || verificationToken,
     operatingHours: b.is24x7 ? null : b.operatingHours,
     languages: [...new Set(b.languages)],
     services: [...new Set(b.services)],
@@ -121,6 +127,21 @@ const adminSignupBody = z.object({
     .max(200, 'Invite code is not valid'),
 });
 
+// NGO sign-up email OTP: POST /web/auth/ngo/signup/send-otp { email } and /verify-otp
+// { email, otp }, shaped like the portal's API_CONTRACT.md (W2a, W2b). Same code rules as the
+// app's /auth/email-otp/*. Other keys the portal sends (e.g. the rest of the form) are ignored.
+const ngoSignupSendOtpBody = z.object({
+  email: f.email,
+});
+
+const ngoSignupVerifyOtpBody = z.object({
+  email: f.email,
+  otp: z
+    .string({ error: 'Enter the 6-digit code' })
+    .trim()
+    .regex(/^\d{6}$/, 'Enter the 6-digit code'), // a string, so leading zeros survive
+});
+
 // /web/auth/forgot-password (alias of A4 for the portal; client defaults to web)
 const webForgotPasswordBody = z.object({
   email: f.email,
@@ -131,6 +152,8 @@ module.exports = {
   webLoginBody,
   ngoSignupBody,
   adminSignupBody,
+  ngoSignupSendOtpBody,
+  ngoSignupVerifyOtpBody,
   webForgotPasswordBody,
   E164_REGEX,
   ORGANIZATION_TYPES,

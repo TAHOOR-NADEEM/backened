@@ -111,7 +111,7 @@ No other codes are ever returned. No response = `NETWORK_ERROR` on the app side,
 
 ### Password reset (A4-A6)
 - Forgot Password and Settings → Change password both call `POST /auth/forgot-password` with `{ "email": "...", "client": "mobile" }`. It always answers 200 with the same message.
-- The emailed link opens a **temporary reset page served by the backend** (`http://<backend>:5000/reset-password?token=...`) until the web portal has its own page. In development the link uses `localhost`, so it opens on the backend PC, not on a phone.
+- For app users the emailed link opens a **reset page served by the backend** (`http://<backend>:5000/reset-password?token=...`). In development it uses the backend PC's current Wi-Fi IP, so it opens on a phone on the same Wi-Fi. (NGO / admin accounts get the web portal's page instead.)
 - After a reset, all sessions of that account are logged out. The app's next refresh fails, so it goes to Login.
 
 ---
