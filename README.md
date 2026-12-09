@@ -2,7 +2,7 @@
 
 REST API for **Cipher**, a women's safety Android app disguised as a calculator, and its Admin/NGO web portal.
 
-- Contract: [`docs/api-spec.pdf`](docs/api-spec.pdf) (33 endpoints, all implemented).
+- Contract: [`docs/api-spec.pdf`](docs/api-spec.pdf) (33 endpoints) plus the 2 email OTP endpoints. **Out of scope:** B1 `POST /alerts/sos` (triggering an SOS) and C8 `POST /evidence/:id/file` (uploading that SOS's recording). The app only shows alert history (C11/C12), which comes from seeded data.
 - Stack: Node.js 26, Express 5 (CommonJS), PostgreSQL 18 via `pg` (raw SQL), zod, jest + supertest.
 - Base URL: `http://localhost:5000/api/v1` (Android emulator: `http://10.0.2.2:5000/api/v1`).
 
@@ -49,9 +49,9 @@ Edit `.env`:
 | `JWT_ACCESS_SECRET` | A long random string: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
 | `ADMIN_INVITE_CODE` | Any secret; needed to create admins via the web portal (W3). |
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | The first admin created by `npm run seed` (password: 8+ chars, upper, lower, digit, symbol). |
-| `SMS_WEBHOOK_SECRET` / `PAYMENT_WEBHOOK_SECRET` | Long random strings (only used by the placeholder webhooks). |
+| `PAYMENT_WEBHOOK_SECRET` | A long random string (only used by the placeholder payments webhook). |
 
-Everything else has working defaults for development (mock SMS, mock payments, emails printed in the terminal).
+Everything else has working defaults for development (mock payments, emails printed in the terminal).
 
 ### Database
 ```powershell
@@ -98,9 +98,9 @@ npm test
 ```
 
 - Runs jest + supertest against **`cipher_db_test`** (never your dev data). The test database is created and migrated automatically; every test file starts with empty tables.
-- Tests never send real email or SMS: email is forced to console mode, SMS and payments use the mocks.
+- Tests never send real email: email is forced to console mode, payments use the mock gateway.
 - Uploaded test files go to a temp folder that is deleted after the run.
-- `tests/contract.test.js` walks all 33 endpoints and checks every response against the spec shapes (camelCase, nulls present, money as numbers, ISO dates with `Z`, no secrets).
+- `tests/contract.test.js` walks all 33 in-scope endpoints (B1 and C8 are out of scope) and checks every response against the spec shapes (camelCase, nulls present, money as numbers, ISO dates with `Z`, no secrets).
 
 ---
 
@@ -109,10 +109,9 @@ npm test
 | Area | Now (dev) | Switch with | To go live |
 |---|---|---|---|
 | **Email** (password reset) | `EMAIL_MODE=console`: printed in the server terminal | `EMAIL_MODE=smtp` + `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Already works with SMTP (e.g. Gmail App Password). For production use a domain + service (Brevo/SendGrid) for a real `no-reply@` address. |
-| **SMS** (SOS) | `SMS_PROVIDER=mock`: printed in the terminal, reported delivered | `SMS_PROVIDER=<name>` | Add `src/services/sms/providers/<name>.js` (`send(phone, text) → { providerMsgId, status }`), register it in `src/services/sms/index.js`, replace the placeholder `POST /webhooks/sms-status` (shared secret `SMS_WEBHOOK_SECRET`) with the provider's signed callback. |
 | **Payments** (C18) | **Card only for now** (JazzCash/Easypaisa return `400` with `fields.method`; turn them back on in `ENABLED_METHODS`, `src/validators/payments.validators.js`). `PAYMENT_GATEWAY=mock`: card last-4 `0000` → declined; `9999` → gateway outage (502); else success | `PAYMENT_GATEWAY=<name>` | Add `src/services/payments/gateways/<name>.js` (`charge(...) → { status, gatewayRef, failureReason }`), register it in `src/services/payments/index.js`, replace the placeholder `POST /webhooks/payments/:gateway` (`PAYMENT_WEBHOOK_SECRET`) with the gateway's signed callback, implement auto-renew charging (TODO in `src/jobs/subscriptionExpiry.js`) and set `supportsRenewals = true` in the gateway file. |
 | **File storage** (evidence) | `STORAGE_DRIVER=local`, files in `UPLOAD_DIR` (default `uploads/`) | `STORAGE_DRIVER=<name>` | Add `src/services/storage/drivers/<name>.js` (S3-compatible: `save`, `open`, `remove`) and register it. |
-| **Reset password page** | Temporary HTML page served by this backend at `/reset-password` (`WEB_RESET_URL=http://localhost:5000/reset-password`) | `WEB_RESET_URL` | Point it to the web portal's page once it exists, then delete `src/routes/resetPage.routes.js` and `src/public/reset-password/`. |
+| **Reset password page** | Temporary HTML page served by this backend at `/reset-password` (`WEB_RESET_URL=http://localhost:5000/reset-password`, or `WEB_RESET_URL=auto` in development so links follow this PC's current Wi-Fi IP and open on a phone; the server prints the link base at startup) | `WEB_RESET_URL` | Point it to the web portal's page once it exists, then delete `src/routes/resetPage.routes.js` and `src/public/reset-password/`. |
 
 Other temporary code, marked `TODO(remove)`: C7 still accepts JSON `{ type, source }` (the app's simulated capture). Remove it when the app uploads multipart.
 
@@ -124,7 +123,7 @@ Import [`postman/Cipher.postman_collection.json`](postman/Cipher.postman_collect
 
 1. Start the server (`npm run dev`).
 2. Run **Auth → A1 Login (demo user)**. It saves `accessToken` and `refreshToken` into collection variables.
-3. Every other request now works. B1 saves `alertId`/`sosEvidenceId` for C12/C8; C7 saves `evidenceId` for C9/C10.
+3. Every other request now works. C11 saves the newest seeded `alertId` for C12; C7 saves `evidenceId` for C9/C10.
 4. Web folder: set `adminPassword` (and `adminInviteCode` for W3) from your `.env`. Postman keeps the `cipher_rt` cookie for W4/W5 automatically.
 
 `baseUrl` = `http://localhost:5000/api/v1` (change to `http://10.0.2.2:5000/api/v1` for the emulator).
@@ -138,7 +137,7 @@ src/app.js, src/server.js   Express app (exported for tests) / listener + daily 
 src/config/                 env loading + validation (fails fast)
 src/db/                     pg Pool, query(), withTransaction()
 src/routes, controllers, services, validators, middleware, utils
-src/services/sms|payments|storage   provider abstractions (mock / local drivers)
+src/services/payments|storage   provider abstractions (mock / local drivers)
 src/jobs/                   daily subscription expiry (node-cron, not run in tests)
 migrations/                 001 = spec section 8 schema, 002 = performance indexes
 scripts/                    create-db, migrate, seed, reset-db, send-test-email
@@ -154,26 +153,24 @@ CLAUDE.md                   rules and conventions for this project
 |---|---|
 | **Email verification**: should `isVerified` require clicking an email link (`POST /auth/verify-email`)? | `isVerified = false` on register and when the email changes; `true` only for the seeded demo user. No verify endpoint. |
 | **NGO approval**: must admins approve NGOs first? | **Decided:** yes, but pending NGOs can log in and see their pending status on a landing page. Approving in the portal (admin screens and APIs) is out of scope for now; the backend team approves with `npm run ngo:status`. |
-| **Internet channel**: what does "internet" delivery use when the wallet is empty (WhatsApp Business, email, push)? | Alert is saved with channel `internet`, cost 0, recipients stay `pending` (TODO in `alerts.service.js`). |
-| **SMS provider and payment gateways** (local gateway vs Twilio; JazzCash, Easypaisa, card) need sandbox accounts. | Mock SMS provider and mock gateway (section 3 above). |
+| **Payment gateways** (JazzCash, Easypaisa, card) need sandbox accounts. | Mock gateway (section 3 above). |
 | **Premium benefits** ("Playlist creation, Offline video downloads, Ad-free playback") look copied from another project. | Seeded exactly as in the spec (`subscription_plans`); change with a new migration once confirmed. |
 | **Data retention** after account deletion. | No delete-account endpoint in v1; rows cascade on account delete; evidence files would need a cleanup job. |
 
 ### Confirmed decisions
+- **SOS trigger is out of scope.** B1 `POST /alerts/sos`, C8 `POST /evidence/:id/file`, the SMS provider layer and `POST /webhooks/sms-status` were removed. Alert history (C11/C12) and the Evidence Vault (C6, C7, C9, C10) still work. The schema is unchanged (`sos_alerts`, `alert_recipients`, `evidence`, `sms_deduction`, `awaiting_upload` stay), and `npm run seed` inserts the demo alert history directly.
 - **CNIC is optional.** Missing, `null` or `""` is stored as `null`. A real CNIC belongs to one person, so the same CNIC on a second account is rejected with `400 VALIDATION_ERROR` and `fields.cnic` ("This CNIC is already registered"); the spec has no dedicated code. The database `UNIQUE` constraint backs this up.
 - **Card payments only for now.** C18 rejects `jazzcash` / `easypaisa` with `400 VALIDATION_ERROR`, `fields.method`. This is a change from the spec, which lists three methods.
 - **No free renewals.** Until a real gateway can charge renewals, every subscription expires at `expiresAt`, even with `autoRenew` on. The user then pays 299 again (C17 renew returns `409 SUBSCRIPTION_EXPIRED`). The gateway flag `supportsRenewals` (mock: `false`) controls this.
 - **Login rate limit counts failed attempts only** (5 per 15 min per IP + email, for app and web login), so frequent successful logins never lock a user out. Forgot-password counts every request.
 - **NGO approval:** a new NGO signs up as `pending_approval`, is logged in straight away and sees "pending" on its landing page. The portal has no admin approval screens for now (admins only get a welcome page); approve with `npm run ngo:status -- <email> approve`. The portal's extra NGO sign-up fields and the optional registration certificate (PDF/JPG/PNG, max 5 MB) are stored (migration 003).
-- **No refund for now.** When an SMS fails after the wallet was charged, the Rs. 4 is not refunded.
 
 ### Backend decisions waiting for confirmation
-- Alert status with mixed recipients: `delivered` if at least one contact got it.
-- Recipients are ordered by time-ordered `uuidv7()` ids because `alert_recipients` has no slot column.
+- Alert recipients are ordered by time-ordered `uuidv7()` ids because `alert_recipients` has no slot column (seeded history and test fixtures insert them in slot order).
 - `paymentId` is a plain UUID (the spec example shows `pay_...`).
 - **Frontend:** the Payment screen's *Retry* must send a **new** `Idempotency-Key`; the same key returns the first (declined) result.
 
 ### Before production
 - Run behind HTTPS (the `cipher_rt` cookie is `Secure` only when `NODE_ENV=production`).
 - If behind a reverse proxy, set Express `trust proxy` so rate limits use the real client IP.
-- Replace the mock providers and placeholder webhooks (section 3).
+- Replace the mock providers and the placeholder payments webhook (section 3).

@@ -20,7 +20,18 @@ const app = express();
 // sit in any cache anyway, so every API response is also marked no-store below.
 app.set('etag', false);
 
-app.use(helmet());
+// Development runs on plain http (phones open reset links at http://<LAN IP>:5000). There,
+// helmet's default "upgrade-insecure-requests" makes the browser fetch the reset page's JS
+// and API calls over https, which fail, so the form does nothing. Only localhost is exempt
+// in browsers, which is why it worked on the PC. Production (behind HTTPS) keeps both.
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: { upgradeInsecureRequests: config.isProduction ? [] : null },
+    },
+    strictTransportSecurity: config.isProduction,
+  }),
+);
 
 // Only the web portal needs CORS (it sends the cipher_rt cookie). The Android app
 // is not a browser, so it is unaffected by CORS.

@@ -504,61 +504,6 @@
       ]
     },
     {
-      "name": "SOS",
-      "item": [
-        {
-          "name": "B1 Trigger SOS",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('status 201', () => pm.response.to.have.status(201));",
-                  "const d = pm.response.json().data;",
-                  "pm.collectionVariables.set('alertId', d.alert.id);",
-                  "pm.collectionVariables.set('sosEvidenceId', d.evidence.id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-Client",
-                "value": "cipher-android"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/alerts/sos",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "alerts",
-                "sos"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"triggerType\": \"calculator_pin\",\n  \"clientAlertId\": \"{{$guid}}\",\n  \"triggeredAt\": null,\n  \"location\": {\n    \"lat\": 31.5204,\n    \"lng\": 74.3587,\n    \"accuracyM\": 25\n  }\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "description": "With SMS_PROVIDER=mock the SMS is printed in the server terminal. Costs Rs. 4 from the wallet when the balance allows. Saves alertId and sosEvidenceId."
-          }
-        }
-      ]
-    },
-    {
       "name": "Users",
       "item": [
         {
@@ -962,52 +907,6 @@
           }
         },
         {
-          "name": "C8 Upload SOS recording",
-          "event": [],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "X-Client",
-                "value": "cipher-android"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/evidence/{{sosEvidenceId}}/file",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "evidence",
-                "{{sosEvidenceId}}",
-                "file"
-              ]
-            },
-            "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "file",
-                  "type": "file",
-                  "src": [],
-                  "description": "Pick any file"
-                },
-                {
-                  "key": "durationSec",
-                  "value": "42",
-                  "type": "text"
-                },
-                {
-                  "key": "iv",
-                  "value": "q83vEjRWeJCrze8S",
-                  "type": "text"
-                }
-              ]
-            },
-            "description": "Run \"B1 Trigger SOS\" first (sets sosEvidenceId), then select a file."
-          }
-        },
-        {
           "name": "C9 Download evidence file",
           "event": [],
           "request": {
@@ -1138,7 +1037,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "Alert history only (B1 SOS trigger is out of scope). The demo user has 3 seeded alerts (npm run seed). Run C11 first: it saves alertId for C12."
     },
     {
       "name": "Wallet",
@@ -1827,46 +1727,6 @@
           }
         },
         {
-          "name": "Webhook: SMS status (placeholder)",
-          "event": [],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-Webhook-Secret",
-                "value": "{{smsWebhookSecret}}"
-              }
-            ],
-            "url": {
-              "raw": "{{serverUrl}}/webhooks/sms-status",
-              "host": [
-                "{{serverUrl}}"
-              ],
-              "path": [
-                "webhooks",
-                "sms-status"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"providerMsgId\": \"mock-...\",\n  \"status\": \"delivered\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            },
-            "description": "Set smsWebhookSecret to SMS_WEBHOOK_SECRET from .env; providerMsgId from alert_recipients."
-          }
-        },
-        {
           "name": "Webhook: payment callback (placeholder)",
           "event": [],
           "request": {
@@ -1957,11 +1817,6 @@
       "type": "string"
     },
     {
-      "key": "sosEvidenceId",
-      "value": "",
-      "type": "string"
-    },
-    {
       "key": "evidenceId",
       "value": "",
       "type": "string"
@@ -1998,11 +1853,6 @@
     },
     {
       "key": "newAdminEmail",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "smsWebhookSecret",
       "value": "",
       "type": "string"
     },

@@ -7,6 +7,7 @@ const config = require('../src/config');
 const { pool } = require('../src/db');
 const { getOutbox, clearOutbox } = require('../src/services/email.service');
 const { setRateLimitInTests } = require('../src/middleware/rateLimit');
+const { resetPageUrl } = require('../src/utils/resetPageUrl');
 const { seedDemo, registerBody, DEMO_USER } = require('./helpers/fixtures');
 
 const FORGOT_MESSAGE = 'If an account exists for this email, a reset link has been sent.';
@@ -63,10 +64,11 @@ describe('A4 POST /api/v1/auth/forgot-password', () => {
     expect(mails).toHaveLength(1);
     expect(mails[0].to).toBe(DEMO_USER.email);
     const link = mails[0].text.match(/https?:\/\/\S+/)[0];
-    expect(link.startsWith(`${config.webResetUrl}?token=`)).toBe(true);
+    const page = resetPageUrl(); // WEB_RESET_URL, or this PC's LAN IP when it is 'auto'
+    expect(link.startsWith(`${page}?token=`)).toBe(true);
     const raw = new URL(link).searchParams.get('token');
     expect(raw).toMatch(/^[0-9a-f]{64}$/); // 32 random bytes
-    expect(mails[0].html).toContain(`href="${config.webResetUrl}?token=${raw}"`);
+    expect(mails[0].html).toContain(`href="${page}?token=${raw}"`);
     expect(mails[0].from).toBe(config.email.from);
 
     // Only the hash is stored, with a 30-minute expiry.
@@ -265,5 +267,30 @@ describe('GET /reset-password (temporary page)', () => {
     const js = await request(app).get('/reset-password/app.js').expect(200);
     expect(js.headers['content-type']).toMatch(/javascript/);
     expect(js.text).toContain('/reset-password/validate');
+  });
+
+  it('works over plain http on a LAN IP outside production (no https upgrade, no HSTS)', async () => {
+    // A phone opens http://<PC IP>:5000/reset-password. With upgrade-insecure-requests the
+    // browser would load app.js and call the API over https, and the form would do nothing.
+    const page = await request(app).get('/reset-password').set('Host', '10.100.4.133:5000').expect(200);
+    expect(page.headers['content-security-policy']).not.toMatch(/upgrade-insecure-requests/);
+    expect(page.headers['content-security-policy']).toMatch(/script-src 'self'/); // CSP still on
+    expect(page.headers['strict-transport-security']).toBeUndefined();
+  });
+
+  it('production keeps upgrade-insecure-requests and HSTS', async () => {
+    const saved = process.env.NODE_ENV;
+    let prodApp;
+    try {
+      process.env.NODE_ENV = 'production';
+      jest.isolateModules(() => {
+        prodApp = require('../src/app');
+      });
+    } finally {
+      process.env.NODE_ENV = saved;
+    }
+    const page = await request(prodApp).get('/reset-password').expect(200);
+    expect(page.headers['content-security-policy']).toMatch(/upgrade-insecure-requests/);
+    expect(page.headers['strict-transport-security']).toMatch(/max-age=/);
   });
 });

@@ -154,57 +154,6 @@ async function createEvidenceWithoutFile(userId, fields) {
   return { evidence: toEvidence(rows[0]) };
 }
 
-// ------------------------------------------------------------------ C8
-
-/**
- * Upload the audio for an SOS evidence row created by B1 (status awaiting_upload).
- * @param {string} userId
- * @param {string} evidenceId
- * @param {{ durationSec?: number, iv: string }} fields
- * @param {{ path: string, size: number }} file
- */
-async function uploadSosRecording(userId, evidenceId, fields, file) {
-  const key = storage.evidenceKey(userId, evidenceId);
-  let saved = false;
-  try {
-    return await db.withTransaction(async (tx) => {
-      // Lock: two parallel uploads for the same row cannot both write the file.
-      const { rows } = await tx.query(
-        'SELECT type, upload_status FROM evidence WHERE id = $1 AND user_id = $2 FOR UPDATE',
-        [evidenceId, userId],
-      );
-      const row = rows[0];
-      if (!row) throw notFound();
-      if (row.upload_status !== 'awaiting_upload') {
-        throw new AppError(400, ERROR_CODES.VALIDATION_ERROR, 'This recording has already been uploaded.');
-      }
-
-      await storage.save(key, file.path);
-      saved = true;
-
-      const { rows: [updated] } = await tx.query(
-        `UPDATE evidence
-            SET size_bytes = $1, storage_key = $2, iv = $3, upload_status = 'uploaded',
-                duration_sec = COALESCE($4, duration_sec)
-          WHERE id = $5
-          RETURNING ${EVIDENCE_COLUMNS}`,
-        [file.size, key, fields.iv, fields.durationSec ?? null, evidenceId],
-      );
-      return { evidence: toEvidence(updated) };
-    });
-  } catch (err) {
-    if (saved) await storage.remove(key).catch(() => {});
-    throw err;
-  }
-}
-
-/** Type of an owned evidence row (needed before the per-type size check in C8), or 404. */
-async function getOwnedType(userId, evidenceId) {
-  const { rows } = await db.query('SELECT type FROM evidence WHERE id = $1 AND user_id = $2', [evidenceId, userId]);
-  if (!rows[0]) throw notFound();
-  return rows[0].type;
-}
-
 // ------------------------------------------------------------------ C9
 
 /** -> { stream, size, iv } of the encrypted file, or 404 when not owned / no file. */
@@ -248,8 +197,6 @@ module.exports = {
   listEvidence,
   createEvidence,
   createEvidenceWithoutFile,
-  uploadSosRecording,
-  getOwnedType,
   openEvidenceFile,
   deleteEvidence,
 };

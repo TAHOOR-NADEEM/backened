@@ -71,21 +71,6 @@ describe('frontend integration report: the app requests work as sent', () => {
     expect(Array.isArray(evidence.body.data.evidence)).toBe(true);
   });
 
-  it('B1 from the Emergency tab: manual, new clientAlertId, ISO triggeredAt, location null', async () => {
-    const body = {
-      triggerType: 'manual',
-      clientAlertId: crypto.randomUUID(),
-      triggeredAt: new Date().toISOString(),
-      location: null,
-    };
-    const res = await appRequest('post', '/alerts/sos', { token, body }).expect(201);
-    expect(Object.keys(res.body.data)).toEqual(['alert', 'wallet', 'evidence']);
-    expect(res.body.data.alert).toMatchObject({ triggerType: 'manual', location: null, channel: 'sms_and_internet' });
-    // A retry with the same clientAlertId (lost response) returns the same alert.
-    const retry = await appRequest('post', '/alerts/sos', { token, body }).expect(201);
-    expect(retry.body.data.alert.id).toBe(res.body.data.alert.id);
-  });
-
   it('C7 JSON form { type, source: "manual" } still works for photo and audio', async () => {
     for (const type of ['photo', 'audio']) {
       const res = await appRequest('post', '/evidence', { token, body: { type, source: 'manual' } }).expect(201);

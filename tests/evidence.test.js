@@ -124,12 +124,9 @@ describe('photo upload, list, download, delete', () => {
     expect(Buffer.isBuffer(res.body) && res.body.equals(bytes)).toBe(true);
   });
 
-  it('returns 404 NOT_FOUND (never 403) to another user for download, upload and delete', async () => {
+  it('returns 404 NOT_FOUND (never 403) to another user for download and delete', async () => {
     expectError(await download(intruder.accessToken, evidence.id), 404, 'NOT_FOUND');
     expectError(await request(app).delete(`${API}/${evidence.id}`).set(auth(intruder.accessToken)), 404, 'NOT_FOUND');
-    const c8 = await request(app).post(`${API}/${evidence.id}/file`).set(auth(intruder.accessToken))
-      .field('iv', IV).attach('file', Buffer.from('x'), 'a.bin');
-    expectError(c8, 404, 'NOT_FOUND');
     expect(fs.existsSync(fileOnDisk(owner.user.id, evidence.id))).toBe(true);
     // Not in the intruder's list either.
     expect((await request(app).get(API).set(auth(intruder.accessToken))).body.data.evidence).toEqual([]);
@@ -250,59 +247,14 @@ describe('C6 GET /evidence', () => {
   });
 });
 
-// ---------------------------------------------------------------- C8 SOS flow
-describe('C8 POST /evidence/:id/file (SOS recording)', () => {
-  it('uploads the audio for the evidence row created by an SOS', async () => {
-    const sos = await request(app).post('/api/v1/alerts/sos').set(auth(owner.accessToken))
-      .send({ triggerType: 'calculator_pin' }).expect(201);
-    const sosEvidence = sos.body.data.evidence;
-    expect(sosEvidence.uploadStatus).toBe('awaiting_upload');
-    expectError(await download(owner.accessToken, sosEvidence.id), 404, 'NOT_FOUND'); // nothing yet
-
-    const audio = crypto.randomBytes(64 * 1024);
-    const res = await request(app).post(`${API}/${sosEvidence.id}/file`).set(auth(owner.accessToken))
-      .field('durationSec', '42').field('iv', IV)
-      .attach('file', audio, { filename: 'sos.bin', contentType: 'application/octet-stream' })
-      .expect(200);
-
-    expect(res.body.data.evidence).toEqual({
-      ...sosEvidence,
-      durationSec: 42,
-      sizeBytes: audio.length,
-      uploadStatus: 'uploaded',
-    });
-
-    const dl = await download(owner.accessToken, sosEvidence.id).expect(200);
-    expect(dl.body.equals(audio)).toBe(true);
-    expect(dl.headers['x-evidence-iv']).toBe(IV);
-
-    // Alert details now show the uploaded recording.
-    const details = await request(app).get(`/api/v1/alerts/${sos.body.data.alert.id}`).set(auth(owner.accessToken));
-    expect(details.body.data.evidence.uploadStatus).toBe('uploaded');
-
-    // A second upload to the same row is refused and the stored file is unchanged.
-    const again = await request(app).post(`${API}/${sosEvidence.id}/file`).set(auth(owner.accessToken))
+// ---------------------------------------------------------------- C8 out of scope
+describe('C8 POST /evidence/:id/file (out of scope)', () => {
+  it('is not an endpoint any more: 404 NOT_FOUND, the stored evidence is untouched', async () => {
+    const bytes = crypto.randomBytes(1024);
+    const { evidence } = (await upload(owner.accessToken, { type: 'audio', source: 'manual', iv: IV }, bytes).expect(201)).body.data;
+    const res = await request(app).post(`${API}/${evidence.id}/file`).set(auth(owner.accessToken))
       .field('iv', IV).attach('file', Buffer.from('overwrite'), 'x.bin');
-    expectError(again, 400, 'VALIDATION_ERROR');
-    expect((await fsp.readFile(fileOnDisk(owner.user.id, sosEvidence.id))).equals(audio)).toBe(true);
-  });
-
-  it('requires the file and the iv', async () => {
-    const sos = await request(app).post('/api/v1/alerts/sos').set(auth(owner.accessToken))
-      .send({ triggerType: 'manual' }).expect(201);
-    const id = sos.body.data.evidence.id;
-    const res = await request(app).post(`${API}/${id}/file`).set(auth(owner.accessToken))
-      .field('durationSec', '5').attach('file', Buffer.from('x'), 'a.bin');
-    expectError(res, 400, 'VALIDATION_ERROR');
-    expect(res.body.error.fields).toEqual({ iv: 'IV is required' });
-
-    const noFile = await request(app).post(`${API}/${id}/file`).set(auth(owner.accessToken)).field('iv', IV);
-    expectError(noFile, 400, 'VALIDATION_ERROR');
-    expect(noFile.body.error.fields).toEqual({ file: 'File is required' });
-  });
-
-  it('returns 415 when the upload is not multipart', async () => {
-    const res = await request(app).post(`${API}/${crypto.randomUUID()}/file`).set(auth(owner.accessToken)).send({ iv: IV });
-    expectError(res, 415, 'UNSUPPORTED_TYPE');
+    expectError(res, 404, 'NOT_FOUND');
+    expect((await fsp.readFile(fileOnDisk(owner.user.id, evidence.id))).equals(bytes)).toBe(true);
   });
 });

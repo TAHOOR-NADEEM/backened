@@ -32,15 +32,6 @@ async function create(req, res) {
   return sendSuccess(res, await evidenceService.createEvidenceWithoutFile(req.auth.accountId, fields), { status: 201 });
 }
 
-// C8 POST /evidence/:id/file
-async function uploadFile(req, res) {
-  const id = evidenceId(req);
-  const fields = v.uploadFileBody.parse(req.body ?? {});
-  const type = await evidenceService.getOwnedType(req.auth.accountId, id);
-  checkEvidenceFile(req.file, type);
-  return sendSuccess(res, await evidenceService.uploadSosRecording(req.auth.accountId, id, fields, req.file));
-}
-
 // C9 GET /evidence/:id/file -> raw encrypted bytes
 async function download(req, res) {
   const file = await evidenceService.openEvidenceFile(req.auth.accountId, evidenceId(req));
@@ -59,4 +50,4 @@ async function remove(req, res) {
   return sendSuccess(res, null);
 }
 
-module.exports = { list, create, uploadFile, download, remove };
+module.exports = { list, create, download, remove };

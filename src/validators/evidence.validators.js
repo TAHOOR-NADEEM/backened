@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * C7 / C8 evidence uploads. Multipart fields always arrive as strings, so numbers are
+ * C7 evidence uploads. Multipart fields always arrive as strings, so numbers are
  * coerced and empty strings count as "not sent".
  */
 
@@ -14,7 +14,7 @@ const evidenceType = z.enum(['photo', 'audio'], {
   error: (iss) => (iss.input === undefined ? 'Type is required' : 'Type must be photo or audio'),
 });
 
-// C7 only allows the manual buttons and the power-button capture; 'sos' rows come from B1.
+// C7 only allows the manual buttons and the power-button capture; 'sos' rows are seeded alert history.
 const evidenceSource = z.enum(['manual', 'power_button'], {
   error: (iss) => (iss.input === undefined ? 'Source is required' : 'Source must be manual or power_button'),
 });
@@ -62,9 +62,6 @@ const createEvidenceMultipart = z.object({ ...evidenceFields, iv });
 // once the app sends multipart.
 const createEvidenceJson = z.object(evidenceFields);
 
-// C8 multipart: file + durationSec + iv
-const uploadFileBody = z.object({ durationSec, iv });
-
 const listQuery = paginationQuery;
 
-module.exports = { createEvidenceMultipart, createEvidenceJson, uploadFileBody, listQuery };
+module.exports = { createEvidenceMultipart, createEvidenceJson, listQuery };

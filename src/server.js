@@ -5,6 +5,7 @@ const app = require('./app');
 const { pool } = require('./db');
 const { verifyEmailTransport } = require('./services/email.service');
 const { startJobs } = require('./jobs');
+const { resetPageUrl } = require('./utils/resetPageUrl');
 
 // 0.0.0.0 so the Android emulator (10.0.2.2) and phones on the same Wi-Fi can connect.
 // Express 5 calls the listen callback with an error too (e.g. port in use).
@@ -18,6 +19,8 @@ const server = app.listen(config.port, config.host, (err) => {
   }
   console.log(`Cipher API listening on http://${config.host}:${config.port}${config.apiPrefix}`);
   console.log(`Health check: http://localhost:${config.port}${config.apiPrefix}/health`);
+  const auto = config.webResetUrl === 'auto' ? ' (auto: follows the current IP of this PC)' : '';
+  console.log(`Reset links point to: ${resetPageUrl()}${auto}`);
   // Check SMTP in the background; a failure only logs a warning.
   verifyEmailTransport();
   jobs = startJobs();

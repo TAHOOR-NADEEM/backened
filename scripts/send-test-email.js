@@ -11,6 +11,7 @@
 const config = require('../src/config');
 const { sendEmail, verifyEmailTransport } = require('../src/services/email.service');
 const { passwordResetEmail } = require('../src/services/emailTemplates');
+const { resetPageUrl } = require('../src/utils/resetPageUrl');
 
 async function main() {
   const to = (process.argv[2] || '').trim();
@@ -26,7 +27,7 @@ async function main() {
     return;
   }
 
-  const link = new URL(config.webResetUrl);
+  const link = new URL(resetPageUrl());
   link.searchParams.set('token', 'test-email-dummy-token');
   const email = passwordResetEmail({ link: link.toString(), forAppUser: true, ttlMinutes: 30 });
 

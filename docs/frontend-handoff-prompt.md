@@ -80,16 +80,16 @@ Exactly as spec section 2. Every response, including 404s, rate limits and serve
 | 403 | `ACCOUNT_PENDING` | W1 | "Your NGO account is under review" |
 | 403 | `FORBIDDEN` | wrong role | banner with `error.message` |
 | 403 | `INVALID_INVITE_CODE` | W3 | error under invite code |
-| 404 | `NOT_FOUND` | C8, C9, C10, C12, unknown routes | "Not found" state |
+| 404 | `NOT_FOUND` | C9, C10, C12, unknown routes (incl. the out-of-scope B1 and C8) | "Not found" state |
 | 409 | `EMAIL_TAKEN` | A3, C2, W2, W3 | error under email (`fields.email`) |
 | 409 | `REGISTRATION_NUMBER_TAKEN` | W2 | error under registration number |
 | 409 | `NOT_ACTIVE` | C16, C17 | banner |
 | 409 | `SUBSCRIPTION_EXPIRED` | C17 | go to the Payment screen |
 | 409 | `AMOUNT_MISMATCH` | C18 | banner (refresh plan price) |
-| 413 | `FILE_TOO_LARGE` | C7, C8, oversized bodies | banner |
-| 415 | `UNSUPPORTED_TYPE` | C7, C8 | banner |
+| 413 | `FILE_TOO_LARGE` | C7, oversized bodies | banner |
+| 415 | `UNSUPPORTED_TYPE` | C7 | banner |
 | 422 | `CONTACTS_COUNT` | A3, C3 | "Exactly two emergency contacts are required" |
-| 422 | `NO_EMERGENCY_CONTACTS` | B1 | ignored (silent SOS) |
+| 422 | `NO_EMERGENCY_CONTACTS` | B1 (out of scope: never returned) | n/a |
 | 429 | `TOO_MANY_REQUESTS` | A1, A4, W1 | banner with message |
 | 500 | `INTERNAL_ERROR` | any | "Something went wrong. Please try again." |
 | 502 | `GATEWAY_ERROR` | C18 | payment failed screen + Retry |
@@ -125,28 +125,23 @@ No other codes are ever returned. No response = `NETWORK_ERROR` on the app side,
 - C3: send `id` for a contact you keep (it keeps its id); omit `id` for a replaced contact (it gets a new id). The response has both contacts with ids, sorted by slot.
 - A token whose account no longer exists returns `401 INVALID_TOKEN`, so log out.
 
-### SOS (B1)
-- **Always send `clientAlertId`** (a new UUID per trigger, generated on the phone). If the same id arrives again (retry after a timeout), the server returns the **first** alert: no second SMS, no second charge. This is also what the planned offline queue needs.
-- `triggerType` is the only required field. Optional fields that are malformed are **ignored instead of rejected**, so an SOS is never lost: a bad `location` becomes `null`, a bad `triggeredAt` becomes server time, and a bad `clientAlertId` means no idempotency.
-- `location`: `{ lat, lng, accuracyM?, address? }` or `null`. `accuracyM` is accepted but not stored. `address` is stored and returned as `location.address` (otherwise `null`).
-- Cost: Rs. 2 per contact. With balance ≥ cost: channel `sms_and_internet` and the wallet is charged. Otherwise channel `internet`, cost 0, still `201`. **SMS is mocked in development**: nothing is really sent, recipients show `delivered`.
-- Internet-only alerts keep recipients `pending` (the internet channel is still an open question).
-- Alert `status`: `delivered` if at least one contact got the SMS, `pending` while any is pending, otherwise `undelivered`.
-- The message always reads "SOS from <fullName>. I need help. My live location is attached." plus a Google Maps link when a location exists.
-- Response: `201 { alert, wallet, evidence }`. `evidence` is the SOS audio row with `uploadStatus: "awaiting_upload"`; upload the recording to it with C8.
+### SOS (B1): OUT OF SCOPE
+- **B1 `POST /alerts/sos` is not part of this project's delivered scope and is not implemented.** Calling it returns `404 NOT_FOUND`. The app must not send it: the Emergency/SOS trigger stays a UI-only (mock) action.
+- SOS alerts exist only as **history**: the demo user `ayesha@cipher.pk` has 3 seeded alerts (with recipients, SMS deductions in the wallet and linked SOS recordings) that the Dashboard, Alert History and Alert Details screens show through C11/C12.
 
-### Evidence (C6-C10)
+### Evidence (C6, C7, C9, C10)
 - **Today's JSON form still works:** `POST /evidence` with `{ "type": "photo"|"audio", "source": "manual"|"power_button" }` creates a metadata-only row (`sizeBytes: 0`, no file). This will be removed later; switch to multipart when capture is real.
 - Multipart C7 (`multipart/form-data`): `file` (required, the **encrypted** bytes), `type`, `source` (`manual` | `power_button`; `sos` is not allowed here), `title?` (default "Photo evidence" / "Audio recording"), `durationSec?` (audio only, ignored for photos), `capturedAt?` (ISO), `location?`, `iv` (**required**, base64, max 64 chars).
 - Send the file part as `application/octet-stream` (always accepted). `image/*` is accepted for photos and `audio/*` for audio; anything else returns `415`.
 - Limits: photo 25 MB, audio 50 MB → `413 FILE_TOO_LARGE`. An empty file returns `400` (`fields.file`). Exactly one file, in the field named `file`.
-- C8 `POST /evidence/:id/file` (multipart: `file`, `durationSec?`, `iv`) only works **once**, for a row in `awaiting_upload`. A second upload returns `400` and never overwrites the stored recording.
-- C9 returns the raw bytes (`application/octet-stream`) with header `X-Evidence-IV`. Rows without a file (the JSON-form rows and the seeded demo recordings) return `404`.
+- **C8 `POST /evidence/:id/file` is OUT OF SCOPE** (it only uploaded the recording of an SOS created by B1). It is not implemented and returns `404 NOT_FOUND`.
+- C9 returns the raw bytes (`application/octet-stream`) with header `X-Evidence-IV`. Rows without a file (the JSON-form rows and the seeded demo SOS recordings) return `404`.
 - C9 and C10 on someone else's evidence, an unknown id or a malformed id: `404`, never `403`.
 - `encrypted` is always `true`. The server never decrypts.
 
 ### Alerts (C11, C12)
 - `GET /alerts` → `{ alerts, nextCursor }`, newest first. `GET /alerts/:id` → `{ alert, evidence | null }`. Another user's id returns `404`.
+- Read-only history (B1 is out of scope). Alert `status`: `delivered` if at least one contact got the SMS, `pending` while any is pending, otherwise `undelivered`. Channel `internet` alerts have `smsCost: 0`.
 
 ### Wallet, subscription, payments (C13-C18): changed from the spec
 - **Card payments only.** JazzCash and Easypaisa are switched off for now: `method: "jazzcash"` or `"easypaisa"` returns `400 VALIDATION_ERROR` with `fields.method` = "JazzCash and Easypaisa are not available right now. Please pay by card." **Hide those options on the Payment screen** (and in the mock).
@@ -188,8 +183,8 @@ No other codes are ever returned. No response = `NETWORK_ERROR` on the app side,
 
 ## 7. Tools
 
-- **Postman collection:** `postman/Cipher.postman_collection.json` in the backend repo. Run "Auth → A1 Login (demo user)" first; every other request then uses the saved token. All 33 endpoints are included.
-- The backend terminal shows the mock SMS (`[sms:mock] To +92...`) and, in console email mode, the reset emails.
+- **Postman collection:** `postman/Cipher.postman_collection.json` in the backend repo. Run "Auth → A1 Login (demo user)" first; every other request then uses the saved token. All 33 in-scope endpoints are included (B1 and C8 are out of scope).
+- In console email mode the backend terminal shows the reset and OTP emails.
 
 ---
 
@@ -199,7 +194,7 @@ No other codes are ever returned. No response = `NETWORK_ERROR` on the app side,
 2. Log in as `ayesha@cipher.pk` and confirm the 5 dashboard calls (`/users/me`, `/alerts`, `/evidence`, `/wallet`, `/subscription`) render: 3 alerts, Rs. 500, subscription none.
 3. Make sure `client.ts` saves the **new** refresh token after every refresh and refreshes only on `TOKEN_EXPIRED`.
 4. Map `error.fields` dot paths (`emergencyContacts.0.phone`, `contacts.1.name`, `permissions.camera`) to the right inputs.
-5. B1: generate and send a `clientAlertId` per trigger.
+5. B1 (SOS trigger) is out of scope: do not call `POST /alerts/sos`; the SOS button stays mock-only.
 6. Payment screen: card only, `cardLast4` + (later) `gatewayToken`, a new `Idempotency-Key` per attempt (and per Retry), plan price from `/subscription/plans`, handle the declined (200 + `failed`) and `502` cases.
 7. Subscription screen: `409 SUBSCRIPTION_EXPIRED` on renew → Payment; `NOT_ACTIVE` → banner; no auto-renew charging yet.
 8. Treat `cnic` as optional (`null`).

@@ -15,7 +15,7 @@ router.use(requireAuth([ROLES.USER]));
 router.get('/', validate({ query: v.listQuery }), evidenceController.list); // C6
 // TODO(remove allowJson): JSON is only accepted while the app's capture is simulated.
 router.post('/', evidenceUpload({ allowJson: true }), evidenceController.create); // C7
-router.post('/:id/file', evidenceUpload(), evidenceController.uploadFile); // C8
+// C8 POST /evidence/:id/file is out of scope (it only uploaded the recording of a B1 SOS).
 router.get('/:id/file', evidenceController.download); // C9
 router.delete('/:id', evidenceController.remove); // C10
 

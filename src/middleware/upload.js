@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * multipart/form-data handling for evidence uploads (C7, C8).
+ * multipart/form-data handling for evidence uploads (C7).
  *
  * multer writes the single "file" part to storage.tempDir with the largest limit (50 MB).
  * The per-type limit (photo 25 MB) is checked afterwards with checkEvidenceFile(), because

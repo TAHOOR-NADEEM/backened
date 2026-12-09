@@ -12,7 +12,6 @@
 
 const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
-const config = require('../config');
 const db = require('../db');
 const AppError = require('../utils/AppError');
 const ERROR_CODES = require('../utils/errorCodes');
@@ -20,6 +19,7 @@ const { sha256Hex } = require('./token.service');
 const { revokeAllForAccount } = require('./session.service');
 const { sendEmail } = require('./email.service');
 const { passwordResetEmail } = require('./emailTemplates');
+const { resetPageUrl } = require('../utils/resetPageUrl');
 
 const RESET_TOKEN_TTL_MIN = 30;
 const BCRYPT_COST = 12;
@@ -40,7 +40,7 @@ function maskEmail(email) {
 }
 
 function buildResetLink(rawToken) {
-  const url = new URL(config.webResetUrl);
+  const url = new URL(resetPageUrl());
   url.searchParams.set('token', rawToken);
   return url.toString();
 }

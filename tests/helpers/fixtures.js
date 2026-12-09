@@ -72,6 +72,76 @@ async function registerUser(app, overrides = {}) {
   return { body, user, tokens, accessToken: tokens.accessToken };
 }
 
+/**
+ * Insert an SOS alert (history) directly with SQL, the way scripts/seed.js does: the trigger
+ * endpoint (B1) is out of scope, so tests never create alerts through the API.
+ * Inserts the alert, its recipients (uuidv7 ids, slot order), an sms_deduction wallet
+ * transaction when smsCost > 0, and (unless evidence: null) a linked SOS audio evidence row.
+ *
+ * @param {string} userId
+ * @param {{ triggerType?: string, channel?: string, status?: string, createdAt?: string|Date,
+ *           location?: { lat: number, lng: number, address?: string|null }|null, smsCost?: number,
+ *           message?: string, recipients?: Array<{ name: string, phone: string, status: string }>,
+ *           evidence?: { title?: string, durationSec?: number|null, sizeBytes?: number,
+ *                        uploadStatus?: string }|null }} [opts]
+ * @returns {Promise<{ alertId: string, evidenceId: string|null }>}
+ */
+async function insertAlert(userId, opts = {}) {
+  const {
+    triggerType = 'manual',
+    channel = 'sms_and_internet',
+    createdAt = new Date(),
+    location = null,
+    smsCost = channel === 'internet' ? 0 : 4,
+    message = 'SOS from Sara Ahmed. I need help. My live location is attached.',
+    recipients = [
+      { name: 'Hina Ahmed', phone: '+923001234567', status: 'delivered' },
+      { name: 'Bilal Ahmed', phone: '+923019876543', status: 'delivered' },
+    ],
+    evidence = {},
+  } = opts;
+  const status = opts.status
+    ?? (recipients.some((r) => r.status === 'delivered') ? 'delivered'
+      : recipients.some((r) => r.status === 'pending') ? 'pending' : 'undelivered');
+  const at = new Date(createdAt).toISOString();
+
+  const { rows: [alert] } = await pool.query(
+    `INSERT INTO sos_alerts
+       (user_id, trigger_type, channel, status, message, latitude, longitude, location_address,
+        sms_cost, triggered_at, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
+     RETURNING id`,
+    [userId, triggerType, channel, status, message, location?.lat ?? null, location?.lng ?? null,
+      location?.address ?? null, smsCost, at],
+  );
+  for (const r of recipients) {
+    await pool.query(
+      'INSERT INTO alert_recipients (id, alert_id, name, phone, status) VALUES (uuidv7(), $1, $2, $3, $4)',
+      [alert.id, r.name, r.phone, r.status],
+    );
+  }
+  if (smsCost > 0) {
+    await pool.query(
+      `INSERT INTO wallet_transactions (user_id, type, amount, status, method, description, alert_id, created_at)
+       VALUES ($1, 'sms_deduction', $2, 'success', NULL, $3, $4, $5)`,
+      [userId, -smsCost, `SOS SMS to ${recipients.length} contacts`, alert.id, at],
+    );
+  }
+  let evidenceId = null;
+  if (evidence) {
+    const { rows: [ev] } = await pool.query(
+      `INSERT INTO evidence
+         (user_id, alert_id, type, source, title, duration_sec, size_bytes, upload_status, location, captured_at)
+       VALUES ($1, $2, 'audio', 'sos', $3, $4, $5, $6, $7, $8)
+       RETURNING id`,
+      [userId, alert.id, evidence.title ?? 'SOS recording', evidence.durationSec ?? 30,
+        evidence.sizeBytes ?? 480000, evidence.uploadStatus ?? 'uploaded', location?.address ?? null, at],
+    );
+    evidenceId = ev.id;
+  }
+  return { alertId: alert.id, evidenceId };
+}
+
 const USER_KEYS = [
   'id', 'fullName', 'age', 'email', 'gender', 'nationality', 'province', 'city',
   'address', 'cnic', 'isVerified', 'faceEnrolled', 'createdAt',
@@ -79,4 +149,6 @@ const USER_KEYS = [
 
 const ISO_Z = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
-module.exports = { seedDemo, registerBody, registerUser, emailVerificationTokenFor, DEMO_USER, USER_KEYS, ISO_Z };
+module.exports = {
+  seedDemo, registerBody, registerUser, emailVerificationTokenFor, insertAlert, DEMO_USER, USER_KEYS, ISO_Z,
+};

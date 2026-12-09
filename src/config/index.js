@@ -15,14 +15,12 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters'),
   ADMIN_INVITE_CODE: z.string().min(1),
   WEB_ORIGIN: z.string().url(),
-  WEB_RESET_URL: z.string().url().default('http://localhost:5000/reset-password'),
-  SMS_COST_PER_CONTACT: z.coerce.number().nonnegative().default(2),
+  // 'auto' (development only) = this PC's current LAN IP, see src/utils/resetPageUrl.js.
+  WEB_RESET_URL: z.union([z.literal('auto'), z.string().url()]).default('http://localhost:5000/reset-password'),
   STORAGE_DRIVER: z.enum(['local']).default('local'),
   UPLOAD_DIR: z.string().trim().min(1).default('uploads'),
   PAYMENT_GATEWAY: z.string().trim().min(1).default('mock'),
   PAYMENT_WEBHOOK_SECRET: z.string().min(16, 'must be at least 16 characters').optional(),
-  SMS_PROVIDER: z.string().trim().min(1).default('mock'),
-  SMS_WEBHOOK_SECRET: z.string().min(16, 'must be at least 16 characters').optional(),
   EMAIL_MODE: z.enum(['console', 'smtp']).default('console'),
   EMAIL_FROM: z.string().min(1).default('Cipher <no-reply@cipher.pk>'),
   SMTP_HOST: z.string().optional(),
@@ -45,6 +43,9 @@ const envSchema = z.object({
       path: ['EMAIL_VERIFY_SECRET'],
       message: 'JWT_ACCESS_SECRET, OTP_SECRET and EMAIL_VERIFY_SECRET must all be different',
     });
+  }
+  if (e.NODE_ENV === 'production' && e.WEB_RESET_URL === 'auto') {
+    ctx.addIssue({ code: 'custom', path: ['WEB_RESET_URL'], message: 'must be the real https URL in production, not auto' });
   }
   if (e.EMAIL_MODE !== 'smtp' || e.NODE_ENV === 'test') return;
   if (!e.SMTP_HOST) ctx.addIssue({ code: 'custom', path: ['SMTP_HOST'], message: 'is required when EMAIL_MODE=smtp' });
@@ -80,7 +81,6 @@ const config = Object.freeze({
   adminInviteCode: env.ADMIN_INVITE_CODE,
   webOrigin: env.WEB_ORIGIN,
   webResetUrl: env.WEB_RESET_URL,
-  smsCostPerContact: env.SMS_COST_PER_CONTACT,
   otp: Object.freeze({
     secret: env.OTP_SECRET,
     verifySecret: env.EMAIL_VERIFY_SECRET,
@@ -102,10 +102,6 @@ const config = Object.freeze({
   payments: Object.freeze({
     gateway: env.PAYMENT_GATEWAY,
     webhookSecret: env.PAYMENT_WEBHOOK_SECRET || null,
-  }),
-  sms: Object.freeze({
-    provider: env.SMS_PROVIDER,
-    webhookSecret: env.SMS_WEBHOOK_SECRET || null,
   }),
   email: Object.freeze({
     // Tests never send real email, whatever .env says.

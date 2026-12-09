@@ -3,10 +3,9 @@
 /**
  * Internal webhooks, mounted at /webhooks (outside /api/v1, never called by the app).
  *
- * PLACEHOLDERS until the real SMS provider / payment gateways are chosen: both use a simple
- * shared secret in the X-Webhook-Secret header and a generic JSON body. Replace each with
- * the provider's real signature check and payload format (e.g. Twilio's
- * X-Twilio-Signature, JazzCash/Easypaisa's hash fields).
+ * PLACEHOLDER until the real payment gateways are chosen: a simple shared secret in the
+ * X-Webhook-Secret header and a generic JSON body. Replace it with the gateway's real
+ * signature check and payload format (e.g. JazzCash/Easypaisa's hash fields).
  */
 
 const crypto = require('node:crypto');
@@ -18,7 +17,6 @@ const AppError = require('../utils/AppError');
 const ERROR_CODES = require('../utils/errorCodes');
 const { GUID_REGEX } = require('../validators/common');
 const { sendSuccess } = require('../utils/response');
-const alertsService = require('../services/alerts.service');
 const paymentService = require('../services/payment.service');
 const { gatewayName } = require('../services/payments');
 
@@ -40,25 +38,6 @@ function requireWebhookSecret(getSecret) {
     next();
   };
 }
-
-// ------------------------------------------------------------------ SMS delivery reports
-// PLACEHOLDER body: { providerMsgId, status: 'delivered' | 'undelivered' }
-
-const smsStatusBody = z.object({
-  providerMsgId: z.string().trim().min(1, 'providerMsgId is required').max(100),
-  status: z.enum(['delivered', 'undelivered'], { error: 'Status must be delivered or undelivered' }),
-});
-
-router.post(
-  '/sms-status',
-  requireWebhookSecret(() => config.sms.webhookSecret),
-  validate({ body: smsStatusBody }),
-  async (req, res) => {
-    const updated = await alertsService.applyDeliveryReport(req.body.providerMsgId, req.body.status);
-    if (!updated) throw new AppError(404, ERROR_CODES.NOT_FOUND, 'Unknown message id.');
-    return sendSuccess(res, null);
-  },
-);
 
 // ------------------------------------------------------------------ payment callbacks
 // PLACEHOLDER for gateways that confirm asynchronously (payment left 'pending' by C18).

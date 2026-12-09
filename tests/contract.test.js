@@ -1,8 +1,9 @@
 'use strict';
 
 /**
- * Contract test (spec sections 2, 4-7, 9): walks all 35 checklist endpoints (33 from the spec plus
- * the 2 email OTP endpoints, E1 send and E2 verify) in one flow and
+ * Contract test (spec sections 2, 4-7, 9): walks all 33 in-scope checklist endpoints (31 from the
+ * spec plus the 2 email OTP endpoints, E1 send and E2 verify; B1 SOS trigger and C8 SOS recording
+ * upload are out of scope) in one flow and
  * checks every success body against the exact key sets of the spec objects, plus the global
  * rules: camelCase keys, optional values present as null (exact key sets), dates ISO with Z,
  * money as numbers, no secrets. Also: envelope on framework errors, no N+1 in alert lists.
@@ -15,7 +16,7 @@ const config = require('../src/config');
 const db = require('../src/db');
 const { pool } = db;
 const { getOutbox, clearOutbox } = require('../src/services/email.service');
-const { seedDemo, registerBody, DEMO_USER } = require('./helpers/fixtures');
+const { seedDemo, registerBody, insertAlert, DEMO_USER } = require('./helpers/fixtures');
 
 // ------------------------------------------------------------------ spec object shapes
 const SHAPES = {
@@ -56,7 +57,6 @@ const DATA = {
   A8: null,
   E1: { message: 'string', expiresIn: 'number', resendAfter: 'number' }, // POST /auth/email-otp/send
   E2: { verificationToken: 'string' }, // POST /auth/email-otp/verify
-  B1: { alert: 'SosAlert', wallet: 'Wallet', evidence: 'Evidence' },
   C1: { user: 'User', emergencyContacts: ['Contact'], permissions: 'Permissions' },
   C2: { user: 'User' },
   C3: { emergencyContacts: ['Contact'] },
@@ -64,7 +64,6 @@ const DATA = {
   C5: { user: 'User' },
   C6: { evidence: ['Evidence'], nextCursor: 'string|null' },
   C7: { evidence: 'Evidence' },
-  C8: { evidence: 'Evidence' },
   C10: null,
   C11: { alerts: ['SosAlert'], nextCursor: 'string|null' },
   C12: { alert: 'SosAlert', evidence: 'Evidence|null' },
@@ -152,7 +151,7 @@ beforeAll(async () => {
   await seedDemo({ activity: true });
 });
 
-describe('all 35 checklist endpoints follow the spec shapes and conventions', () => {
+describe('all 33 in-scope checklist endpoints follow the spec shapes and conventions', () => {
   const s = {}; // shared state along the flow
 
   it('A1-A8 (app auth)', async () => {
@@ -195,13 +194,10 @@ describe('all 35 checklist endpoints follow the spec shapes and conventions', ()
     expectContract('C5', await request(app).patch('/api/v1/users/me/face-enrollment').set(auth(s.token)).send({ enrolled: true }));
   });
 
-  it('B1, C11, C12 (SOS and alerts)', async () => {
-    const b1 = await request(app).post('/api/v1/alerts/sos').set(auth(s.token))
-      .send({ triggerType: 'calculator_pin', clientAlertId: crypto.randomUUID(), location: { lat: 31.52, lng: 74.35 } });
-    expectContract('B1', b1, 201);
-    s.alertId = b1.body.data.alert.id;
-    s.sosEvidenceId = b1.body.data.evidence.id;
-    expectContract('C11', await request(app).get('/api/v1/alerts').set(auth(s.token)));
+  it('C11, C12 (alert history: the seeded alerts)', async () => {
+    const c11 = await request(app).get('/api/v1/alerts').set(auth(s.token));
+    expectContract('C11', c11);
+    s.alertId = c11.body.data.alerts[0].id;
     expectContract('C12', await request(app).get(`/api/v1/alerts/${s.alertId}`).set(auth(s.token)));
   });
 
@@ -212,8 +208,6 @@ describe('all 35 checklist endpoints follow the spec shapes and conventions', ()
       .attach('file', bytes, { filename: 'p.bin', contentType: 'application/octet-stream' });
     expectContract('C7', c7, 201);
     expectContract('C6', await request(app).get('/api/v1/evidence').set(auth(s.token)));
-    expectContract('C8', await request(app).post(`/api/v1/evidence/${s.sosEvidenceId}/file`).set(auth(s.token))
-      .field('durationSec', '12').field('iv', IV).attach('file', bytes, 'a.bin'));
 
     const c9 = await request(app).get(`/api/v1/evidence/${c7.body.data.evidence.id}/file`).set(auth(s.token))
       .buffer(true).parse((res, cb) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); });
@@ -266,11 +260,11 @@ describe('all 35 checklist endpoints follow the spec shapes and conventions', ()
 
   it('covered every checklist endpoint', () => {
     const all = [
-      ...Array.from({ length: 8 }, (_, i) => `A${i + 1}`), 'E1', 'E2', 'B1',
-      ...Array.from({ length: 18 }, (_, i) => `C${i + 1}`),
+      ...Array.from({ length: 8 }, (_, i) => `A${i + 1}`), 'E1', 'E2',
+      ...Array.from({ length: 18 }, (_, i) => `C${i + 1}`).filter((id) => id !== 'C8'),
       ...Array.from({ length: 6 }, (_, i) => `W${i + 1}`),
     ];
-    expect(all).toHaveLength(35);
+    expect(all).toHaveLength(33);
     expect(all.filter((id) => !checked.has(id))).toEqual([]);
   });
 });
@@ -316,7 +310,7 @@ describe('C11 alert list has no N+1 queries', () => {
     const make = async (alerts) => {
       const u = await request(app).post('/api/v1/auth/register').send(registerBody());
       const t = u.body.data.tokens.accessToken;
-      for (let i = 0; i < alerts; i += 1) await request(app).post('/api/v1/alerts/sos').set(auth(t)).send({ triggerType: 'manual' });
+      for (let i = 0; i < alerts; i += 1) await insertAlert(u.body.data.user.id);
       return t;
     };
     const few = await countQueries(await make(1));

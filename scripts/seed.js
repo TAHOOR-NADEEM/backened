@@ -157,7 +157,8 @@ async function seedAdmin(client) {
 
 /**
  * Sample activity for the demo user so the Dashboard, Alert History, Alert Details and
- * Wallet screens have data without triggering a real SOS:
+ * Wallet screens have data. Triggering an SOS (B1) is out of scope, so this is the only
+ * source of alert history: direct inserts, no service code:
  *   3 alerts (with recipients and SOS audio evidence rows) and 5 wallet transactions.
  * The successful transactions add up to the seeded balance of 500
  * (400 + 108 top-ups - 4 - 4 SMS).
