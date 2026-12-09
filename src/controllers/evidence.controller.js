@@ -27,7 +27,7 @@ async function create(req, res) {
     checkEvidenceFile(req.file, fields.type);
     return sendSuccess(res, await evidenceService.createEvidence(req.auth.accountId, fields, req.file), { status: 201 });
   }
-  // TODO(remove): JSON { type, source } from today's app (capture still simulated).
+  // TODO(remove): JSON { type, source } while the app's capture is simulated.
   const fields = v.createEvidenceJson.parse(req.body ?? {});
   return sendSuccess(res, await evidenceService.createEvidenceWithoutFile(req.auth.accountId, fields), { status: 201 });
 }

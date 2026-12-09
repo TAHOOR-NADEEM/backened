@@ -6,8 +6,7 @@ const validate = require('../middleware/validate');
 const { requireAuth, ROLES } = require('../middleware/requireAuth');
 const v = require('../validators/alerts.validators');
 
-// Mounted at /api/v1/alerts. Every route: Bearer token, app users only.
-// B1 POST /alerts/sos is out of scope: the app only shows alert history.
+// /api/v1/alerts, app users only. B1 (POST /alerts/sos) is out of scope.
 const router = Router();
 router.use(requireAuth([ROLES.USER]));
 

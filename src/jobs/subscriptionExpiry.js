@@ -1,31 +1,13 @@
 'use strict';
 
 /**
- * Daily subscription job (spec C14: "Run a daily job that sets expired once expiresAt
- * passes and charges renewals").
- *
- * While the payment gateway cannot bill renewals (mock: supportsRenewals = false):
- *   every active/cancelled subscription whose expires_at has passed -> 'expired'
- *   (auto_renew set to false). The user subscribes again by paying 299 (C18).
- *
- * With a gateway that supports renewals:
- *   - no auto-renew and ended -> 'expired'
- *   - auto-renew and ended    -> renewal due.
- *     TODO(real gateway): charge the renewal (stored card token / mandate) and extend the
- *     period; until that exists these are only logged and stay 'active'.
- *
- * Exported so tests can run it directly; scheduled in jobs/index.js (server only).
+ * Daily: ended subscriptions -> 'expired'. With a gateway that supports renewals, auto-renew
+ * periods are renewal due instead. TODO(real gateway): charge them; for now only logged.
  */
 
 const db = require('../db');
 const paymentGateway = require('../services/payments');
 
-/**
- * @param {{ query: Function }} [executor]
- * @param {{ log?: (msg: string) => void, supportsRenewals?: boolean }} [opts]
- *   supportsRenewals defaults to the configured gateway; tests can override it.
- * @returns {Promise<{ expired: number, renewalsDue: number }>}
- */
 async function runSubscriptionExpiry(
   executor = db,
   { log = console.log, supportsRenewals = paymentGateway.supportsRenewals } = {},

@@ -1,13 +1,8 @@
 'use strict';
 
 /**
- * Validate req.body / req.params / req.query with zod schemas from src/validators.
- * On success the parsed (trimmed, coerced) values replace the originals; req.query is
- * a read-only getter in Express 5, so the parsed query is put on req.validatedQuery.
- * On failure the ZodError goes to the central handler -> 400 VALIDATION_ERROR,
- * with fields keyed by the request field names.
- *
- * @param {{ body?: import('zod').ZodType, params?: import('zod').ZodType, query?: import('zod').ZodType }} schemas
+ * Parsed values replace req.body / req.params. req.query is read-only in Express 5,
+ * so the parsed query goes to req.validatedQuery.
  */
 function validate(schemas) {
   return (req, res, next) => {

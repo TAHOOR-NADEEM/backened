@@ -1,9 +1,6 @@
 'use strict';
 
-/**
- * C7 evidence uploads. Multipart fields always arrive as strings, so numbers are
- * coerced and empty strings count as "not sent".
- */
+/** C7. Multipart fields arrive as strings: numbers are coerced, '' counts as not sent. */
 
 const { z } = require('zod');
 const { paginationQuery } = require('./common');
@@ -57,9 +54,7 @@ const evidenceFields = { type: evidenceType, source: evidenceSource, title, dura
 // C7 multipart: file + these fields
 const createEvidenceMultipart = z.object({ ...evidenceFields, iv });
 
-// C7 JSON { type, source } sent by today's app while capture is simulated (no file, no iv).
-// TODO(remove): delete together with the JSON branch in evidence.service.createEvidence
-// once the app sends multipart.
+// TODO(remove): C7 JSON { type, source } while the app's capture is simulated.
 const createEvidenceJson = z.object(evidenceFields);
 
 const listQuery = paginationQuery;

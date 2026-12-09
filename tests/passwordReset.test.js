@@ -352,8 +352,7 @@ describe('GET /reset-password (temporary page)', () => {
   });
 
   it('works over plain http on a LAN IP outside production (no https upgrade, no HSTS)', async () => {
-    // A phone opens http://<PC IP>:5000/reset-password. With upgrade-insecure-requests the
-    // browser would load app.js and call the API over https, and the form would do nothing.
+    // Over plain http at the LAN IP, upgrade-insecure-requests would break the page on phones.
     const page = await request(app).get('/reset-password').set('Host', '10.100.4.133:5000').expect(200);
     expect(page.headers['content-security-policy']).not.toMatch(/upgrade-insecure-requests/);
     expect(page.headers['content-security-policy']).toMatch(/script-src 'self'/); // CSP still on
@@ -369,7 +368,7 @@ describe('GET /reset-password (temporary page)', () => {
     let prodApp;
     try {
       process.env.NODE_ENV = 'production';
-      // Production needs real URLs (auto, as a dev .env may say, is refused).
+      // Production refuses auto.
       process.env.APP_RESET_URL = 'https://api.cipher.pk/reset-password';
       process.env.WEB_RESET_URL = 'https://portal.cipher.pk/reset-password';
       jest.isolateModules(() => {

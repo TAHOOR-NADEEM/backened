@@ -6,11 +6,7 @@ const { GUID_REGEX, PHONE_REGEX } = require('./common');
 // Keys that could carry full card data. They are refused (400), never stripped silently.
 const FORBIDDEN_CARD_KEYS = /^(card[_-]?number|cardno|pan|cvv2?|cvc2?|security[_-]?code|card[_-]?expiry|expiry|exp[_-]?(month|year|date))$/i;
 
-/**
- * Payment methods the app may use right now. Card only: JazzCash and Easypaisa are switched
- * off for now (product decision). The spec's three methods stay known to the schema, so
- * turning one back on is just adding it here (its accountNumber rules below still apply).
- */
+// Card only for now; add 'jazzcash' / 'easypaisa' here to switch them back on.
 const ENABLED_METHODS = ['card'];
 const METHOD_OFF_MESSAGE = 'JazzCash and Easypaisa are not available right now. Please pay by card.';
 
@@ -21,13 +17,8 @@ const optionalText = (max) =>
   );
 
 /**
- * C18 body. Conditional rules:
- *   wallet_top_up -> amount is a whole number 50-10,000
- *   subscription  -> amount must equal the plan price (checked in the service: 409 AMOUNT_MISMATCH)
- *   method must be in ENABLED_METHODS (now only card), else 400 with fields.method
- *   jazzcash / easypaisa -> accountNumber (+923XXXXXXXXX) required (when enabled again)
- *   card                 -> cardLast4 (4 digits) required; gatewayToken from the card SDK
- * Fields that do not belong to the method are dropped (stored as null).
+ * C18. Top-up: whole number 50-10,000. Subscription: plan price (409 AMOUNT_MISMATCH in the
+ * service). Fields that do not belong to the method are dropped.
  */
 const paymentBody = z
   .looseObject({
@@ -89,7 +80,6 @@ const paymentBody = z
     gatewayToken: b.method === 'card' ? b.gatewayToken ?? null : null,
   }));
 
-/** Optional Idempotency-Key header: a UUID, or absent. */
 const idempotencyKeyHeader = z.preprocess(
   (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
   z

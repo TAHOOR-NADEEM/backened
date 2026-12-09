@@ -1,15 +1,9 @@
 'use strict';
 
 /**
- * DEVELOPMENT helper until the admin approval APIs exist (phase 2):
- * change an NGO account's status.
- *
- *   npm run ngo:status -- <email> approve    -> status 'active', approved_at = now
- *   npm run ngo:status -- <email> pending    -> status 'pending_approval'
- *   npm run ngo:status -- <email> suspend    -> status 'disabled' (login blocked, sessions ended)
- *   npm run ngo:status -- <email>            -> show the current status
- *
- * Add -- --test to act on cipher_db_test instead of cipher_db.
+ * Change an NGO's status (no admin approval API yet).
+ *   npm run ngo:status -- <email> approve|pending|suspend   (no action = show status)
+ *   Add --test for cipher_db_test.
  */
 
 const { Client } = require('pg');

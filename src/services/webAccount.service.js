@@ -1,13 +1,8 @@
 'use strict';
 
 /**
- * WebAccount (spec section 7):
- * { id, role, name, email, status, organization | null, createdAt, lastLoginAt }
- *   name: ngo_profiles.contact_person_name (ngo) or admin_profiles.name (admin)
- *   status: an NGO is 'pending_approval' until an admin approves it (it can log in meanwhile
- *           and the portal shows "pending"), then 'active'; 'disabled' = suspended.
- *   organization: null for admins. Beyond the spec's 7 fields it carries the portal's extra
- *   sign-up details (migration 003), hasCertificate and approvedAt.
+ * WebAccount (spec section 7). organization is null for admins; for NGOs it also carries the
+ * portal's extra sign-up fields (migration 003), hasCertificate and approvedAt.
  */
 
 const db = require('../db');
@@ -44,7 +39,7 @@ function toWebAccount(row) {
           province: row.province,
           address: row.address,
           website: row.website ?? null,
-          // Sign-up details from migration 003 (null/[] for NGOs created before it).
+          // Migration 003 fields (null/[] for older NGOs).
           organizationType: row.organization_type ?? null,
           yearEstablished: row.year_established ?? null,
           contactPersonDesignation: row.contact_person_designation ?? null,
@@ -64,17 +59,12 @@ function toWebAccount(row) {
   };
 }
 
-/** @param {string} accountId @param {{ query: Function }} [executor] */
 async function buildWebAccount(accountId, executor = db) {
   const { rows } = await executor.query(WEB_ACCOUNT_SQL, [accountId]);
   return toWebAccount(rows[0]);
 }
 
-/**
- * Start of the previous web session (the login before the current one), or null.
- * Each login/sign-up starts a new refresh-token family, so the second-newest family's
- * first token marks the previous login. accounts.last_login_at only keeps the latest.
- */
+/** Previous login = start of the second-newest refresh-token family (last_login_at keeps only the latest). */
 async function previousWebLoginAt(accountId, executor = db) {
   const { rows } = await executor.query(
     `SELECT min(created_at) AS started
@@ -88,7 +78,6 @@ async function previousWebLoginAt(accountId, executor = db) {
   return rows[0] ? toIso(rows[0].started) : null;
 }
 
-/** W6 welcome block. */
 async function buildWelcome(account, executor = db) {
   const firstName = (account.name || '').trim().split(/\s+/)[0] || 'there';
   const pending = account.role === 'ngo' && account.status === 'pending_approval';

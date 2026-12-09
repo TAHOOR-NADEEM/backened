@@ -1,10 +1,6 @@
 'use strict';
 
-/**
- * TEMPORARY: minimal password reset page (GET /reset-password), outside /api/v1.
- * Used as WEB_RESET_URL until the Admin/NGO web portal has its own reset page.
- * Remove this file and src/public/reset-password/ once the portal takes over.
- */
+/** Password reset page for app users (GET /reset-password, outside /api/v1). */
 
 const fs = require('node:fs');
 const path = require('node:path');

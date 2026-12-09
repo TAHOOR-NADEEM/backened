@@ -1,14 +1,6 @@
 'use strict';
 
-/**
- * NGO sign-up email OTP, shaped like the web portal's API_CONTRACT.md (user decision):
- *   W2a POST /web/auth/ngo/signup/send-otp    { email }       -> { email, expiresIn, resendIn }
- *   W2b POST /web/auth/ngo/signup/verify-otp  { email, otp }  -> { verificationToken, expiresIn }
- *   W2  POST /web/auth/ngo/signup now requires emailVerificationToken (403 EMAIL_NOT_VERIFIED).
- * Errors: OTP_INVALID / OTP_EXPIRED / OTP_ATTEMPTS_EXCEEDED, all 400. Same code rules as the
- * app's /auth/email-otp/* (tests/emailOtp.test.js), whose error codes are unchanged; codes
- * and tokens are kept apart per flow.
- */
+// NGO sign-up OTP (W2a send-otp, W2b verify-otp, portal API_CONTRACT.md) and W2's token check.
 
 const jwt = require('jsonwebtoken');
 const request = require('supertest');

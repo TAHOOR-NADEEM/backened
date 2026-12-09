@@ -1,13 +1,9 @@
 'use strict';
 
 /**
- * multipart/form-data handling for evidence uploads (C7).
- *
- * multer writes the single "file" part to storage.tempDir with the largest limit (50 MB).
- * The per-type limit (photo 25 MB) is checked afterwards with checkEvidenceFile(), because
- * the "type" field may arrive after the file in the multipart body.
- * Any temp file left behind (validation error, 413, crash) is deleted when the response ends.
- * Multer/busboy errors become AppErrors, so the central handler outputs the envelope.
+ * Multipart uploads. multer applies the 50 MB cap; the per-type limit is checked later in
+ * checkEvidenceFile(), because "type" may arrive after the file. Temp files are deleted
+ * when the response ends.
  */
 
 const crypto = require('node:crypto');
@@ -46,28 +42,23 @@ function toAppError(err) {
     }
     return new AppError(400, ERROR_CODES.VALIDATION_ERROR, 'The upload is not valid.');
   }
-  // busboy parse errors ("Unexpected end of form", "Malformed part header") have no code.
-  // System errors (disk full, permissions) keep their code and stay 500.
+  // busboy parse errors have no code; system errors (disk full) keep theirs and stay 500.
   if (!err.code) return new AppError(400, ERROR_CODES.VALIDATION_ERROR, 'The upload could not be read. Please try again.');
   return err;
 }
 
-/** Delete the temp file (if still there) once the response is done. */
 function cleanupOnFinish(req, res) {
   let done = false;
   const cleanup = () => {
     if (done || !req.file?.path) return;
     done = true;
-    fsp.unlink(req.file.path).catch(() => {}); // already moved by storage.save() -> ENOENT
+    fsp.unlink(req.file.path).catch(() => {}); // ENOENT if storage.save() moved it
   };
   res.once('finish', cleanup);
   res.once('close', cleanup);
 }
 
-/**
- * Parse a multipart evidence upload.
- * @param {{ allowJson?: boolean }} opts allowJson: also accept application/json (C7 transition)
- */
+/** allowJson: also accept JSON (C7, TODO(remove)). */
 function evidenceUpload({ allowJson = false } = {}) {
   return (req, res, next) => {
     if (req.is('multipart/form-data')) {
@@ -83,12 +74,7 @@ function evidenceUpload({ allowJson = false } = {}) {
   };
 }
 
-/**
- * After validation: the file must be present, within the limit for its type, and its
- * declared content type must fit (encrypted bytes are usually application/octet-stream).
- * @param {Express.Multer.File|undefined} file
- * @param {'photo'|'audio'} type
- */
+/** File present, within its type's limit, and a fitting content type (octet-stream always OK). */
 function checkEvidenceFile(file, type) {
   if (!file) {
     throw new AppError(400, ERROR_CODES.VALIDATION_ERROR, 'Please attach the file.', { file: 'File is required' });
@@ -126,10 +112,7 @@ const certificateMulter = multer({
   limits: { fileSize: CERTIFICATE_MAX_BYTES, files: 1, fields: 40, fieldSize: 16 * 1024, parts: 60 },
 }).single(CERTIFICATE_FIELD);
 
-/**
- * W2 accepts JSON (no certificate) or multipart/form-data with an optional
- * "registrationCertificate" file (PDF, JPG or PNG, max 5 MB).
- */
+/** W2: JSON, or multipart with an optional registrationCertificate (PDF/JPG/PNG, 5 MB). */
 function ngoSignupUpload(req, res, next) {
   if (req.is('multipart/form-data')) {
     cleanupOnFinish(req, res);
@@ -154,10 +137,7 @@ function ngoSignupUpload(req, res, next) {
   return next(new AppError(415, ERROR_CODES.UNSUPPORTED_TYPE, 'Send the sign-up as JSON or multipart/form-data.'));
 }
 
-/**
- * The certificate is a real (unencrypted) document, so check its first bytes instead of
- * trusting the declared type. Returns the detected MIME type.
- */
+/** Detects the MIME type from the first bytes (the declared type is not trusted). */
 async function checkCertificateFile(file) {
   if (file.size === 0) {
     throw new AppError(400, ERROR_CODES.VALIDATION_ERROR, 'The certificate file is empty.', {

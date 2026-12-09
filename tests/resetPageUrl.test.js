@@ -1,9 +1,6 @@
 'use strict';
 
-/**
- * WEB_RESET_URL=auto: reset links follow this PC's current LAN IP (development only).
- * config is frozen at load, so each case loads fresh modules with its own environment.
- */
+// Reset link URLs. config is frozen at load, so each case loads fresh modules with its own env.
 
 const { lanIPv4 } = require('../src/utils/resetPageUrl');
 
@@ -18,10 +15,7 @@ const WINDOWS_PC = {
   'Loopback Pseudo-Interface 1': [v4('127.0.0.1', true)],
 };
 
-/**
- * Load resetPageUrl with these env values (undefined = not set). The .env file is ignored, so
- * the developer's own settings cannot change the results; process.env is restored afterwards.
- */
+/** Load resetPageUrl with these env values (undefined = unset), ignoring the developer's .env. */
 function loadWithEnv(env) {
   const saved = { ...process.env };
   for (const [k, v] of Object.entries(env)) {

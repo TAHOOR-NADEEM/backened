@@ -1,11 +1,8 @@
 'use strict';
 
 /**
- * Internal webhooks, mounted at /webhooks (outside /api/v1, never called by the app).
- *
- * PLACEHOLDER until the real payment gateways are chosen: a simple shared secret in the
- * X-Webhook-Secret header and a generic JSON body. Replace it with the gateway's real
- * signature check and payload format (e.g. JazzCash/Easypaisa's hash fields).
+ * /webhooks (outside /api/v1). PLACEHOLDER: shared secret in X-Webhook-Secret and a generic
+ * body; replace with the real gateway's signature check and payload once one is chosen.
  */
 
 const crypto = require('node:crypto');
@@ -39,9 +36,7 @@ function requireWebhookSecret(getSecret) {
   };
 }
 
-// ------------------------------------------------------------------ payment callbacks
-// PLACEHOLDER for gateways that confirm asynchronously (payment left 'pending' by C18).
-// TODO: replace with the real gateway's callback format + signature verification.
+// Async payment result for a payment C18 left 'pending'.
 // Body: { paymentId, status: 'success' | 'failed', gatewayRef?, failureReason? }
 
 const paymentCallbackBody = z.object({

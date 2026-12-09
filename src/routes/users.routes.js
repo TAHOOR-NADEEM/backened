@@ -6,7 +6,7 @@ const validate = require('../middleware/validate');
 const { requireAuth, ROLES } = require('../middleware/requireAuth');
 const v = require('../validators/users.validators');
 
-// Mounted at /api/v1/users. Every route: Bearer token, app users only.
+// /api/v1/users, app users only.
 const router = Router();
 router.use(requireAuth([ROLES.USER]));
 

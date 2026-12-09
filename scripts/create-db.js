@@ -1,11 +1,9 @@
 'use strict';
 
 /**
- * Creates the PostgreSQL database named in a connection URL if it does not exist.
- * Uses the pg package only (no psql needed).
- *
- *   npm run db:create        -> database from DATABASE_URL (cipher_db)
- *   npm run db:create-test   -> database from TEST_DATABASE_URL (cipher_db_test)
+ * Creates the database if missing (no psql needed).
+ *   npm run db:create        -> cipher_db
+ *   npm run db:create-test   -> cipher_db_test
  */
 
 const { Client } = require('pg');
@@ -19,7 +17,6 @@ async function createDatabaseIfMissing(connectionString) {
     throw new Error(`Refusing to create database with unusual name: "${dbName}"`);
   }
 
-  // Connect to the always-present maintenance database to run CREATE DATABASE.
   const url = new URL(connectionString);
   url.pathname = '/postgres';
   const client = new Client({ connectionString: url.toString() });

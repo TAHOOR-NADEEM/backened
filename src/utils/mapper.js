@@ -1,12 +1,6 @@
 'use strict';
 
-/**
- * DB row -> API JSON helpers (spec section 2 "Data formats"):
- *   - snake_case keys -> camelCase
- *   - NUMERIC money strings -> Number (2 decimals max)
- *   - Date / timestamp values -> ISO 8601 UTC string with Z
- *   - undefined -> null (optional values are sent as null, never omitted)
- */
+/** DB row -> API JSON: camelCase keys, money as Number, ISO UTC dates, undefined -> null. */
 
 const toCamel = (key) => key.replace(/_+([a-z0-9])/g, (_, c) => c.toUpperCase());
 
@@ -30,13 +24,10 @@ function isPlainObject(v) {
 const keySet = (keys) => new Set((keys || []).flatMap((k) => [k, toCamel(k)]));
 
 /**
- * Convert one row (also handles nested JSON from json_build_object / json_agg).
- * @param {object|null|undefined} row
+ * Convert one row, nested JSON included.
  * @param {{ money?: string[], dates?: string[], omit?: string[] }} [opts]
- *   money: keys (snake or camel) to convert to Number.
- *   dates: keys holding timestamps as *strings* (e.g. inside json_agg) to normalise to ISO Z.
- *          JS Date values are always converted; no need to list them.
- *   omit:  keys to drop (e.g. password_hash) - never return secrets.
+ *   dates: timestamps stored as strings (json_agg); JS Dates convert anyway.
+ *   omit:  keys to drop, e.g. password_hash.
  */
 function mapRow(row, opts = {}) {
   if (row === null || row === undefined) return null;
@@ -65,7 +56,6 @@ function mapRow(row, opts = {}) {
   return mapObject(row);
 }
 
-/** mapRow over an array of rows. */
 function mapRows(rows, opts) {
   return (rows || []).map((row) => mapRow(row, opts));
 }

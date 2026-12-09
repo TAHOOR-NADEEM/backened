@@ -1,17 +1,9 @@
 'use strict';
 
 /**
- * Minimal SQL migration runner (no extra libraries).
- *
- *   npm run migrate          -> DATABASE_URL (cipher_db)
- *   npm run migrate:test     -> TEST_DATABASE_URL (cipher_db_test)
- *
- * - Files: migrations/NNN_description.sql, applied in filename order.
- * - Applied files are recorded in schema_migrations (filename + SHA-256 checksum).
- * - Each pending file runs in its own transaction together with its
- *   schema_migrations insert, so a failing file leaves no trace.
- * - Editing a file that has already been applied is an error: add a new file instead.
- * - A Postgres advisory lock stops two runners from migrating at the same time.
+ * Applies migrations/NNN_*.sql in order, each in its own transaction, recorded with a checksum
+ * in schema_migrations. Editing an applied file is an error.
+ *   npm run migrate | migrate:test
  */
 
 const fs = require('node:fs');
@@ -22,7 +14,7 @@ const { targetFromArgs, runCli } = require('./lib/env');
 
 const MIGRATIONS_DIR = path.resolve(__dirname, '../migrations');
 const FILE_PATTERN = /^\d{3,}_[\w-]+\.sql$/;
-const LOCK_KEY = 727_001; // arbitrary constant for pg_advisory_lock
+const LOCK_KEY = 727_001; // pg_advisory_lock: one runner at a time
 
 function readMigrationFiles() {
   return fs
@@ -37,12 +29,7 @@ function readMigrationFiles() {
     });
 }
 
-/**
- * Apply all pending migrations to the given database.
- * @param {string} connectionString
- * @param {{ log?: (msg: string) => void }} [opts]
- * @returns {Promise<string[]>} filenames applied in this run
- */
+/** Returns the filenames applied in this run. */
 async function runMigrations(connectionString, { log = console.log } = {}) {
   const client = new Client({ connectionString });
   await client.connect();

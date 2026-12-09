@@ -1,8 +1,6 @@
 'use strict';
 
-/**
- * Scheduled jobs. Started from server.js only, so tests (which import app.js) never run them.
- */
+// Started from server.js only, so tests never run them.
 
 const cron = require('node-cron');
 const { runSubscriptionExpiry } = require('./subscriptionExpiry');
@@ -19,19 +17,19 @@ async function safeRun(name, fn) {
 }
 
 function startJobs() {
-  // Every day at 00:15 Pakistan time.
+  // 00:15 Pakistan time
   const task = cron.schedule('15 0 * * *', () => safeRun('subscription-expiry', runSubscriptionExpiry), {
     name: 'subscription-expiry',
     timezone: TIMEZONE,
     noOverlap: true,
   });
-  // Every day at 00:30 Pakistan time: stale email OTP rows.
+  // 00:30 Pakistan time
   const otpTask = cron.schedule('30 0 * * *', () => safeRun('otp-cleanup', runOtpCleanup), {
     name: 'otp-cleanup',
     timezone: TIMEZONE,
     noOverlap: true,
   });
-  // Catch up once at startup (e.g. the server was off at midnight).
+  // Catch up once at startup (the server may have been off at midnight).
   safeRun('subscription-expiry', runSubscriptionExpiry);
   safeRun('otp-cleanup', runOtpCleanup);
   return [task, otpTask];

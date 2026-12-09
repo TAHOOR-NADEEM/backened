@@ -1,15 +1,8 @@
 'use strict';
 
 /**
- * One entry point for outgoing email: sendEmail({ to, subject, text, html? }).
- *
- * EMAIL_MODE=smtp:    sends through nodemailer with SMTP_HOST / SMTP_PORT / SMTP_SECURE /
- *                     SMTP_USER / SMTP_PASS, from EMAIL_FROM. `text` is the plain-text
- *                     fallback shown by clients that do not render `html`.
- * EMAIL_MODE=console: prints the email (text part) in the server terminal (dev).
- *
- * NODE_ENV=test always uses console mode (see config) and keeps emails in an in-memory
- * outbox (getOutbox / clearOutbox) instead of printing them.
+ * sendEmail({ to, subject, text, html? }). EMAIL_MODE=smtp sends via nodemailer; console prints
+ * it in the terminal. Tests keep emails in an in-memory outbox (getOutbox).
  */
 
 const config = require('../config');
@@ -27,7 +20,6 @@ function getTransporter() {
       port,
       secure, // true for port 465 (TLS from the start); false for 587 (STARTTLS)
       auth: user ? { user, pass } : undefined,
-      // Generous enough for slow or briefly congested connections, but never hangs forever.
       connectionTimeout: 15_000,
       greetingTimeout: 20_000,
       socketTimeout: 30_000,
@@ -43,14 +35,12 @@ function printToConsole(message) {
   );
 }
 
-// Connection problems worth another try (network hiccup, slow greeting). Login errors
-// (EAUTH) or rejected recipients are not retried: they will not fix themselves.
+// Retried: connection hiccups. Not retried: login errors and rejected recipients.
 const TRANSIENT_CODES = new Set(['ETIMEDOUT', 'ECONNECTION', 'ESOCKET', 'EDNS', 'ECONNRESET', 'ECONNREFUSED']);
 const isTransient = (err) =>
   TRANSIENT_CODES.has(err.code) || /greeting never received|timeout|socket hang up/i.test(err.message || '');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Run fn, retrying transient connection errors after each delay in `delays`. */
 async function withRetry(fn, delays) {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -62,14 +52,10 @@ async function withRetry(fn, delays) {
   }
 }
 
-/**
- * @param {{ to: string, subject: string, text: string, html?: string }} message
- */
 async function sendEmail({ to, subject, text, html }) {
   const message = { from: config.email.from, to, subject, text, html };
 
   if (config.email.mode === 'smtp') {
-    // Every send opens its own connection, so a failed startup check does not block it.
     const info = await withRetry(() => getTransporter().sendMail(message), [2_000, 5_000]);
     return { messageId: info.messageId };
   }
@@ -82,11 +68,7 @@ async function sendEmail({ to, subject, text, html }) {
   return { messageId: null };
 }
 
-/**
- * Check the SMTP connection and login (called once on server start).
- * Never throws: logs a clear warning instead, so the API still starts.
- * @returns {Promise<boolean>} true when SMTP is usable or not in use
- */
+/** SMTP check on server start. Never throws: only logs a warning. */
 async function verifyEmailTransport() {
   if (config.email.mode !== 'smtp') {
     console.log('[email] EMAIL_MODE=console: emails are printed in this terminal.');
@@ -94,7 +76,6 @@ async function verifyEmailTransport() {
   }
   const { host, port, secure } = config.email.smtp;
   try {
-    // A slow network at startup should not produce a false alarm: try 3 times.
     await withRetry(() => getTransporter().verify(), [5_000, 15_000]);
     console.log(`[email] SMTP ready: ${host}:${port} (secure=${secure}).`);
     return true;

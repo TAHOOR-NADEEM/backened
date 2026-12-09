@@ -1,15 +1,8 @@
 'use strict';
 
 /**
- * Seed data (safe to run any number of times: it only creates what is missing
- * and never overwrites existing rows).
- *
- *   npm run seed      -> DATABASE_URL (cipher_db)
- *
- * Creates:
- *   - Demo app user  ayesha@cipher.pk / Cipher@123  (spec sections 4 and 9), verified,
- *     with profile, 2 emergency contacts, permissions, wallet (500) and subscription ('none').
- *   - First admin from SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD (/ SEED_ADMIN_NAME) in .env.
+ * npm run seed (idempotent: only creates what is missing).
+ * Demo user ayesha@cipher.pk / Cipher@123 with demo activity, and the admin from SEED_ADMIN_* in .env.
  */
 
 const crypto = require('node:crypto');
@@ -18,10 +11,9 @@ const { Client } = require('pg');
 const { targetFromArgs, runCli } = require('./lib/env');
 
 const BCRYPT_COST = 12;
-// Section 2 password rule: min 8, 1 upper, 1 lower, 1 digit, 1 symbol.
 const PASSWORD_RULE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
 
-// Values from the User example (section 4) and GET /users/me example (section 6, C1).
+// Values from the spec's User example (sections 4 and 6).
 const DEMO_USER = {
   id: '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90',
   email: 'ayesha@cipher.pk',
@@ -58,7 +50,6 @@ async function inTransaction(client, fn) {
   }
 }
 
-/** Returns { id, role, created } for the account, inserting it if missing. */
 async function ensureAccount(client, { id, email, password, role, createdAt }) {
   const existing = await client.query(
     'SELECT id, role FROM accounts WHERE lower(email) = lower($1)',
@@ -156,16 +147,9 @@ async function seedAdmin(client) {
 }
 
 /**
- * Sample activity for the demo user so the Dashboard, Alert History, Alert Details and
- * Wallet screens have data. Triggering an SOS (B1) is out of scope, so this is the only
- * source of alert history: direct inserts, no service code:
- *   3 alerts (with recipients and SOS audio evidence rows) and 5 wallet transactions.
- * The successful transactions add up to the seeded balance of 500
- * (400 + 108 top-ups - 4 - 4 SMS).
- * Only runs when the demo user has no alerts and no transactions yet and the balance is
- * still 500; otherwise it is skipped so the wallet history stays consistent.
- *
- * Note: the evidence rows say "uploaded" but no file exists on disk (storage_key is null).
+ * Demo activity (the only source of alert history, B1 is out of scope): 3 alerts and
+ * 5 transactions that add up to the 500 balance. Skipped if the user already has activity.
+ * The evidence rows say "uploaded" but have no file (C9 returns 404).
  */
 async function seedDemoActivity(client, userId) {
   const days = (n, hour = 10) => {
@@ -227,7 +211,6 @@ async function seedDemoActivity(client, userId) {
       [userId],
     );
 
-    // Card only, like the app right now (JazzCash/Easypaisa are switched off).
     await client.query(
       `INSERT INTO wallet_transactions (user_id, type, amount, status, method, description, created_at) VALUES
          ($1, 'top_up', 400, 'success', 'card', 'Wallet top-up via Card', $2),
@@ -287,7 +270,6 @@ async function seedDemoActivity(client, userId) {
   });
 }
 
-/** Run all seeds against the given database. */
 async function seed(connectionString, { log = console.log } = {}) {
   const client = new Client({ connectionString });
   await client.connect();

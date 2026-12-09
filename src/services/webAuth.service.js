@@ -1,10 +1,6 @@
 'use strict';
 
-/**
- * Web portal auth for NGO and admin accounts (spec section 7, W1-W5).
- * Tokens: same access JWT as the app; refresh token client 'web' (7 days), returned to the
- * controller separately so it can go into the cipher_rt cookie and never into JSON.
- */
+/** Web portal auth (W1-W5). The refresh token is returned separately, for the cookie only. */
 
 const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
@@ -37,7 +33,6 @@ const registrationNumberTaken = () =>
     registrationNumber: 'This registration number is already registered',
   });
 
-/** Web tokens: { tokens (no refreshToken), refreshToken (for the cookie) } */
 async function issueWebTokens(executor, account, meta) {
   const { accessToken, refreshToken, accessTokenExpiresIn } = await tokenService.issueTokens(executor, account, {
     client: 'web',
@@ -46,10 +41,7 @@ async function issueWebTokens(executor, account, meta) {
   return { tokens: { accessToken, accessTokenExpiresIn }, refreshToken };
 }
 
-/**
- * W1. Password is checked first; only then is the account type/state revealed, so
- * nobody can probe which emails exist or belong to app users.
- */
+/** W1. The password is checked before the role or status is revealed. */
 async function login({ email, password }, meta) {
   const { rows } = await db.query('SELECT id, password_hash, role, status FROM accounts WHERE lower(email) = $1', [
     email,
@@ -62,8 +54,7 @@ async function login({ email, password }, meta) {
   if (account.status === 'disabled') {
     throw new AppError(403, ERROR_CODES.ACCOUNT_DISABLED, 'Your account has been disabled. Please contact support.');
   }
-  // 'pending_approval' NGOs may log in (user decision): they land on their dashboard, which
-  // shows the pending status from account.status. ACCOUNT_PENDING is therefore not used.
+  // Pending NGOs may log in; the portal shows "pending" from account.status.
 
   return db.withTransaction(async (tx) => {
     await tx.query('UPDATE accounts SET last_login_at = now() WHERE id = $1', [account.id]);
@@ -77,7 +68,6 @@ async function assertEmailFree(executor, email) {
   if (rowCount > 0) throw emailTaken();
 }
 
-/** Map unique-constraint races to the friendly errors. */
 function mapUniqueViolation(err) {
   if (err.code !== '23505') return err;
   if (err.constraint === 'accounts_email_uq') return emailTaken();
@@ -86,16 +76,8 @@ function mapUniqueViolation(err) {
 }
 
 /**
- * W2. The NGO is created as 'pending_approval' and logged in straight away (user decision):
- * it lands on its dashboard, which shows "pending" until an admin approves it.
- * Requires the emailVerificationToken from POST /web/auth/ngo/signup/verify-otp
- * (403 EMAIL_NOT_VERIFIED / VERIFICATION_EXPIRED), checked before EMAIL_TAKEN and
- * REGISTRATION_NUMBER_TAKEN. The token is used up only when the NGO is created, so the
- * portal can fix another field (e.g. a taken registration number) and resubmit with the
- * same token, without a new code. The account is created with is_verified = TRUE.
- * @param {object} input validated ngoSignupBody
- * @param {object} meta request meta (user agent, ip)
- * @param {{ path: string, size: number, mime: string }|null} [certificate] checked temp file
+ * W2. Creates a pending_approval NGO and logs it in. The verification token is checked before
+ * EMAIL_TAKEN / REGISTRATION_NUMBER_TAKEN and used up only if the sign-up succeeds.
  */
 async function ngoSignup(input, meta, certificate = null) {
   const verified = verificationToken.check(input.emailVerificationToken, input.email, 'ngo_signup');
@@ -151,14 +133,14 @@ async function ngoSignup(input, meta, certificate = null) {
   }
 }
 
-/** Constant-time comparison (hashing first makes the lengths equal). */
+/** Constant time (hashing first makes the lengths equal). */
 function inviteCodeMatches(given) {
   const a = crypto.createHash('sha256').update(String(given)).digest();
   const b = crypto.createHash('sha256').update(String(config.adminInviteCode)).digest();
   return crypto.timingSafeEqual(a, b);
 }
 
-/** W3. Invite-only; the invite is checked before anything about the email is revealed. */
+/** W3. The invite is checked before anything about the email is revealed. */
 async function adminSignup(input, meta) {
   if (!inviteCodeMatches(input.inviteCode)) {
     throw new AppError(403, ERROR_CODES.INVALID_INVITE_CODE, 'This invite code is not valid.', {
@@ -184,7 +166,7 @@ async function adminSignup(input, meta) {
   }
 }
 
-/** W4. Same rotation + reuse detection as the app, client 'web'. */
+/** W4 */
 async function refresh(refreshToken, meta) {
   if (!refreshToken) {
     throw new AppError(401, ERROR_CODES.REFRESH_TOKEN_INVALID, 'Your session has ended. Please log in again.');
@@ -192,7 +174,6 @@ async function refresh(refreshToken, meta) {
   const { account, tokens } = await sessionService.rotateRefreshToken({ refreshToken, client: 'web', ...meta });
   const webAccount = await buildWebAccount(account.id);
   if (!webAccount) {
-    // Web tokens are only ever issued to ngo/admin accounts; anything else is not a web session.
     throw new AppError(401, ERROR_CODES.REFRESH_TOKEN_INVALID, 'Your session has ended. Please log in again.');
   }
   return {
@@ -202,7 +183,7 @@ async function refresh(refreshToken, meta) {
   };
 }
 
-/** W5. Revoke the cookie's token family (unknown tokens are ignored). */
+/** W5 */
 async function logout(refreshToken) {
   await sessionService.revokeByToken({ refreshToken });
 }

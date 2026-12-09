@@ -1,11 +1,8 @@
 'use strict';
 
 /**
- * Send a sample password-reset email to check the SMTP settings in .env.
- *
- *   npm run email:test -- you@example.com
- *
- * The link inside is a dummy (it opens the reset page, which will say the link is invalid).
+ * Sends a sample reset email to check SMTP: npm run email:test -- you@example.com
+ * Its link is a dummy, so the page will say it is not valid.
  */
 
 const config = require('../src/config');
@@ -27,7 +24,7 @@ async function main() {
     return;
   }
 
-  const link = new URL(resetPageUrl({ audience: 'app' })); // the sample is the app user email
+  const link = new URL(resetPageUrl({ audience: 'app' }));
   link.searchParams.set('token', 'test-email-dummy-token');
   const email = passwordResetEmail({ link: link.toString(), forAppUser: true, ttlMinutes: 30 });
 

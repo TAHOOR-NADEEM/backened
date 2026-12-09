@@ -1,14 +1,8 @@
 'use strict';
 
 /**
- * Evidence Vault (spec section 6, C6-C10).
- *
- * EvidenceItem:
- * { id, type, source, title, createdAt, durationSec, sizeBytes, encrypted, alertId, location, uploadStatus }
- *
- * Files are encrypted on the phone (AES-256-GCM). The server stores the bytes as-is via
- * services/storage and keeps only metadata + storage_key + iv in the evidence table.
- * Another user's evidence is always 404 NOT_FOUND (never 403, so ids do not leak).
+ * Evidence Vault (C6-C10). Files arrive encrypted and are stored as-is; the server never decrypts.
+ * Another user's evidence is 404, never 403, so ids do not leak.
  */
 
 const crypto = require('node:crypto');
@@ -25,24 +19,22 @@ const DEFAULT_TITLES = { photo: 'Photo evidence', audio: 'Audio recording' };
 
 const notFound = () => new AppError(404, ERROR_CODES.NOT_FOUND, 'This evidence was not found.');
 
-/** evidence row -> EvidenceItem */
 const toEvidence = (row) => ({
   id: row.id,
   type: row.type,
   source: row.source,
   title: row.title,
-  // When the photo/recording was taken (C7 capturedAt); the Vault sorts by it.
+  // capture time; the Vault sorts by it
   createdAt: toIso(row.captured_at),
   durationSec: row.duration_sec ?? null,
   sizeBytes: Number(row.size_bytes), // BIGINT comes back as a string
-  // Files are always encrypted on the phone before upload; the server never decrypts.
   encrypted: true,
   alertId: row.alert_id ?? null,
   location: row.location ?? null,
   uploadStatus: row.upload_status,
 });
 
-/** The evidence linked to an alert (the SOS recording), or null. */
+/** The alert's evidence (SOS recording), or null. */
 async function buildEvidenceForAlert(alertId, userId, executor = db) {
   const { rows } = await executor.query(
     `SELECT ${EVIDENCE_COLUMNS} FROM evidence
@@ -56,7 +48,7 @@ async function buildEvidenceForAlert(alertId, userId, executor = db) {
 
 // ------------------------------------------------------------------ C6
 
-/** Newest first by captured_at, keyset pagination. -> { evidence, nextCursor } */
+/** Newest first by captured_at, keyset pagination. */
 async function listEvidence(userId, { limit = 50, cursor = null } = {}) {
   const params = [userId];
   let after = '';
@@ -90,12 +82,6 @@ async function listEvidence(userId, { limit = 50, cursor = null } = {}) {
 
 // ------------------------------------------------------------------ C7
 
-/**
- * Manual capture with a file (multipart).
- * @param {string} userId
- * @param {object} fields validated fields (type, source, title?, durationSec?, capturedAt?, location?, iv)
- * @param {{ path: string, size: number }} file multer temp file
- */
 async function createEvidence(userId, fields, file) {
   const id = crypto.randomUUID();
   const key = storage.evidenceKey(userId, id);
@@ -124,10 +110,8 @@ async function createEvidence(userId, fields, file) {
 }
 
 /**
- * TODO(remove): JSON form { type, source } that today's app sends while photo/audio capture
- * is simulated (spec note under C7). Creates a metadata-only row (size 0, no file, no iv).
- * Delete this function, createEvidenceJson in the validators and the JSON branch in the
- * controller/route once the app uploads multipart.
+ * TODO(remove): JSON { type, source } while the app's capture is simulated: metadata-only row.
+ * Remove with createEvidenceJson and the JSON branch once the app uploads multipart.
  */
 async function createEvidenceWithoutFile(userId, fields) {
   const { rows } = await db.query(
@@ -147,7 +131,7 @@ async function createEvidenceWithoutFile(userId, fields) {
 
 // ------------------------------------------------------------------ C9
 
-/** -> { stream, size, iv } of the encrypted file, or 404 when not owned / no file. */
+/** 404 when not owned or no file. */
 async function openEvidenceFile(userId, evidenceId) {
   const { rows } = await db.query(
     'SELECT storage_key, iv FROM evidence WHERE id = $1 AND user_id = $2',
@@ -162,7 +146,6 @@ async function openEvidenceFile(userId, evidenceId) {
 
 // ------------------------------------------------------------------ C10
 
-/** Permanently delete the row and its stored file. */
 async function deleteEvidence(userId, evidenceId) {
   const { rows } = await db.query(
     'DELETE FROM evidence WHERE id = $1 AND user_id = $2 RETURNING storage_key',
@@ -173,7 +156,7 @@ async function deleteEvidence(userId, evidenceId) {
     try {
       await storage.remove(rows[0].storage_key);
     } catch (err) {
-      // The row is gone; an orphaned encrypted file is logged rather than failing the request.
+      // The row is gone; an orphaned file is only logged.
       console.error(`[evidence] could not delete file ${rows[0].storage_key}: ${err.message}`);
     }
   }

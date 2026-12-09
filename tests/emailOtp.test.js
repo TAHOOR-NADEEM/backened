@@ -1,9 +1,6 @@
 'use strict';
 
-/**
- * Email OTP before sign-up (email OTP handoff, Dec 2026):
- * POST /auth/email-otp/send, POST /auth/email-otp/verify, and the A3 register changes.
- */
+// App email OTP (E1 send, E2 verify) and the A3 register changes.
 
 const crypto = require('node:crypto');
 const jwt = require('jsonwebtoken');

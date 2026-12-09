@@ -18,19 +18,13 @@ async function seedDemo({ activity = false } = {}) {
   }
 }
 
-/**
- * A valid emailVerificationToken for this email, as POST /auth/email-otp/verify issues it.
- * Tests of the OTP endpoints themselves live in tests/emailOtp.test.js.
- */
+/** A valid app sign-up emailVerificationToken for this email. */
 function emailVerificationTokenFor(email) {
   const { sign } = require('../../src/services/emailVerificationToken.service');
   return sign(String(email).trim().toLowerCase());
 }
 
-/**
- * A valid NGO sign-up emailVerificationToken (W2), as POST /web/auth/ngo/signup/verify-otp
- * issues it. Tests of those endpoints live in tests/ngoSignupOtp.test.js.
- */
+/** A valid NGO sign-up (W2) emailVerificationToken for this email. */
 function ngoVerificationTokenFor(email) {
   const { sign } = require('../../src/services/emailVerificationToken.service');
   return sign(String(email).trim().toLowerCase(), 'ngo_signup');
@@ -68,10 +62,7 @@ function registerBody(overrides = {}) {
   return body;
 }
 
-/**
- * Register a fresh app user through A3. Returns { body, user, tokens, accessToken }.
- * @param {import('express').Express} app
- */
+/** Register a fresh app user through A3. Returns { body, user, tokens, accessToken }. */
 async function registerUser(app, overrides = {}) {
   const request = require('supertest');
   const body = registerBody(overrides);
@@ -82,17 +73,8 @@ async function registerUser(app, overrides = {}) {
 }
 
 /**
- * Insert an SOS alert (history) directly with SQL, the way scripts/seed.js does: the trigger
- * endpoint (B1) is out of scope, so tests never create alerts through the API.
- * Inserts the alert, its recipients (uuidv7 ids, slot order), an sms_deduction wallet
- * transaction when smsCost > 0, and (unless evidence: null) a linked SOS audio evidence row.
- *
- * @param {string} userId
- * @param {{ triggerType?: string, channel?: string, status?: string, createdAt?: string|Date,
- *           location?: { lat: number, lng: number, address?: string|null }|null, smsCost?: number,
- *           message?: string, recipients?: Array<{ name: string, phone: string, status: string }>,
- *           evidence?: { title?: string, durationSec?: number|null, sizeBytes?: number,
- *                        uploadStatus?: string }|null }} [opts]
+ * Insert an SOS alert with SQL (B1 is out of scope): recipients, an sms_deduction when
+ * smsCost > 0 and, unless evidence: null, a linked audio evidence row.
  * @returns {Promise<{ alertId: string, evidenceId: string|null }>}
  */
 async function insertAlert(userId, opts = {}) {

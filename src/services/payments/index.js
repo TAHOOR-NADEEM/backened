@@ -1,17 +1,8 @@
 'use strict';
 
 /**
- * Payment gateway, behind one function:
- *   charge({ paymentId, amount, currency, method, purpose, accountNumber, cardLast4, gatewayToken })
- *     -> { status: 'success' | 'failed' | 'pending', gatewayRef, failureReason }
- *
- * A declined payment is a normal answer (status 'failed' + failureReason shown to the user).
- * A crash, timeout or outage must THROW: C18 turns it into 502 GATEWAY_ERROR.
- * 'pending' = the gateway confirms later via POST /webhooks/payments/:gateway.
- *
- * Selected with PAYMENT_GATEWAY (default "mock"). To add JazzCash / Easypaisa / a card
- * gateway: create gateways/<name>.js exporting { name, charge }, register it below,
- * set PAYMENT_GATEWAY=<name>.
+ * Gateway (PAYMENT_GATEWAY): charge() -> { status: success|failed|pending, gatewayRef, failureReason }.
+ * Declined = 'failed'; crash or outage must throw (502). 'pending' is confirmed via the webhook.
  */
 
 const config = require('../../config');
@@ -30,7 +21,6 @@ if (!factory) {
 }
 const gateway = factory();
 
-/** Calls the gateway with a timeout. Throws on crash/timeout. */
 async function charge(request) {
   let timer;
   const timeout = new Promise((_, reject) => {
@@ -51,12 +41,7 @@ async function charge(request) {
   }
 }
 
-/**
- * Can this gateway bill an auto-renewal later (stored card token / mandate)?
- * false (mock): every subscription expires at expiresAt, even with autoRenew on,
- * and the user subscribes again with a new payment. A real gateway sets
- * supportsRenewals = true and implements renewal charging (TODO in the expiry job).
- */
+/** Can the gateway bill renewals later? If not, every subscription expires at expiresAt. */
 const supportsRenewals = gateway.supportsRenewals === true;
 
 module.exports = { charge, gatewayName: gateway.name, supportsRenewals };

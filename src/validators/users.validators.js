@@ -3,9 +3,8 @@
 const { z } = require('zod');
 const f = require('./common');
 
-// C2 PATCH /users/me: any of the nine profile fields, same rules as register.
-// Read-only keys (id, isVerified, faceEnrolled, createdAt) and unknown keys are stripped.
-// A key that is sent must be valid; null is only accepted for cnic (clears it).
+// C2 PATCH /users/me: any profile field, same rules as register. Unknown keys are stripped;
+// null is only accepted for cnic.
 const updateProfileBody = z.object({
   fullName: f.fullName.optional(),
   age: f.age.optional(),

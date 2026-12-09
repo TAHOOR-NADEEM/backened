@@ -1,16 +1,12 @@
 'use strict';
 
-/**
- * Emergency contacts: exactly two per user (slots 1 and 2), different phone numbers.
- * Used by A3 register and C3 PUT /users/me/emergency-contacts.
- */
+/** Emergency contacts: exactly two per user (slots 1 and 2), different phones. Used by A3 and C3. */
 
 const AppError = require('../utils/AppError');
 const ERROR_CODES = require('../utils/errorCodes');
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Exactly two contacts, slots 1 and 2, different phone numbers -> else 422 CONTACTS_COUNT. */
 function assertTwoContacts(contacts) {
   const slots = contacts.map((c) => c.slot).sort();
   if (contacts.length !== 2 || slots[0] !== 1 || slots[1] !== 2) {
@@ -27,7 +23,6 @@ function assertTwoContacts(contacts) {
 
 const CONTACT_COLUMNS = 'id, slot, name, phone, relationship';
 
-/** API shape: { id, slot, name, phone, relationship }. */
 const toContact = (row) => ({
   id: row.id,
   slot: row.slot,
@@ -36,7 +31,6 @@ const toContact = (row) => ({
   relationship: row.relationship,
 });
 
-/** The user's contacts, sorted by slot. */
 async function listContacts(executor, userId) {
   const { rows } = await executor.query(
     `SELECT ${CONTACT_COLUMNS} FROM emergency_contacts WHERE user_id = $1 ORDER BY slot`,
@@ -46,11 +40,8 @@ async function listContacts(executor, userId) {
 }
 
 /**
- * Replace both contacts (call inside a transaction).
- * A contact whose `id` is one of the user's current contacts keeps that id (an edit);
- * a contact without a known id gets a new one (a replacement).
- * Old rows are deleted before the new ones are inserted, so swapping phones or slots
- * between the two contacts can never trip UNIQUE(user_id, slot) / UNIQUE(user_id, phone).
+ * Inside a transaction. Known ids are kept (an edit). Old rows are deleted first, so swapping
+ * phones or slots never trips the UNIQUE constraints.
  */
 async function replaceContacts(tx, userId, contacts) {
   assertTwoContacts(contacts);

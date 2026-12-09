@@ -1,10 +1,6 @@
 'use strict';
 
-/**
- * Local disk driver: files live in <UPLOAD_DIR>/<user_id>/<evidence_id>.bin
- * (uploads/ by default, git-ignored). Temp uploads go to <UPLOAD_DIR>/tmp so that
- * save() is a cheap rename on the same disk.
- */
+/** Files in <UPLOAD_DIR>/<user_id>/<evidence_id>.bin. Temp uploads in <UPLOAD_DIR>/tmp, so save() is a rename. */
 
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -15,8 +11,7 @@ const root = config.storage.uploadDir;
 const tempDir = path.join(root, 'tmp');
 fs.mkdirSync(tempDir, { recursive: true });
 
-// Keys are always built by the server (uuid/uuid.bin); refuse anything else so a key can
-// never point outside the upload folder.
+// Only server-built keys (uuid/uuid.bin), so a key can never point outside the folder.
 const KEY_REGEX = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.bin$/;
 
 function keyToPath(key) {
@@ -31,7 +26,7 @@ async function save(key, tempFilePath) {
     await fsp.rename(tempFilePath, dest);
   } catch (err) {
     if (err.code !== 'EXDEV') throw err;
-    // Different disk (custom UPLOAD_DIR setups): copy, then remove the temp file.
+    // Different disk: copy, then remove the temp file.
     await fsp.copyFile(tempFilePath, dest);
     await fsp.unlink(tempFilePath).catch(() => {});
   }

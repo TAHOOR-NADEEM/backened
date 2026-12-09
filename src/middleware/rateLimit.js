@@ -1,20 +1,10 @@
 'use strict';
 
 /**
- * Rate limiting for sensitive public endpoints (spec section 3):
- * POST /auth/login, /auth/forgot-password, /web/auth/login:
- * 5 attempts per 15 min per IP + email, then 429 TOO_MANY_REQUESTS.
- *
- * Logins count only FAILED attempts (wrong password, validation error, ...): a correct
- * login never uses up the limit, so users who log in often (e.g. after every app restart)
- * are never locked out, while password guessing still stops after 5 tries. Once blocked,
- * even the right password gets 429 until the window has passed.
- * Forgot-password counts every request, because it always answers 200.
- * POST /auth/email-otp/send and /web/auth/ngo/signup/send-otp: 20 per IP per hour (shared), every
- * request counts (the 60 s resend gap
- * and 5 per email per 15 minutes are enforced in emailOtp.service from the database).
- *
- * Disabled when NODE_ENV=test unless a test calls setRateLimitInTests(true).
+ * Login, forgot-password, web login: 5 per 15 min per IP + email (spec section 3).
+ * Logins count only failed attempts; forgot-password counts all (it always answers 200).
+ * OTP send: 20 per IP per hour; per-email limits live in emailOtp.service.
+ * Off in tests unless setRateLimitInTests(true).
  */
 
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
@@ -24,23 +14,17 @@ const { sendError } = require('../utils/response');
 
 let enabledInTests = false;
 
-/** Tests only: switch rate limiting on/off while NODE_ENV=test. */
 function setRateLimitInTests(on) {
   enabledInTests = Boolean(on);
 }
 
-/** Key = client IP (IPv6 grouped by /56 subnet) + normalised email from the body. */
+/** Client IP (IPv6 by /56) + normalised email. */
 function ipEmailKey(req) {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   return `${ipKeyGenerator(req.ip || '')}|${email}`;
 }
 
-/**
- * Build a limiter. Every limiter has its own counter store.
- * @param {{ windowMs?: number, limit?: number, message?: string, keyGenerator?: Function,
- *           countSuccessful?: boolean }} [opts]
- *   countSuccessful=false: responses with status < 400 do not count towards the limit.
- */
+/** countSuccessful=false: responses below 400 do not count. */
 function createIpEmailLimiter({
   windowMs = 15 * 60 * 1000,
   limit = 5,
@@ -60,9 +44,8 @@ function createIpEmailLimiter({
   });
 }
 
-// Shared instances so each endpoint keeps its own counters.
 const loginLimiter = createIpEmailLimiter({ countSuccessful: false });
-const forgotPasswordLimiter = createIpEmailLimiter(); // always 200, so every request counts
+const forgotPasswordLimiter = createIpEmailLimiter();
 const webLoginLimiter = createIpEmailLimiter({ countSuccessful: false });
 const emailOtpSendLimiter = createIpEmailLimiter({
   windowMs: 60 * 60 * 1000,

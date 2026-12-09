@@ -1,14 +1,10 @@
 'use strict';
 
 /**
- * DEVELOPMENT ONLY: wipe the database, re-run every migration, then seed.
- *
- *   npm run db:reset          -> DATABASE_URL (cipher_db): drop, migrate, seed
- *   npm run db:reset -- --test -> TEST_DATABASE_URL (cipher_db_test): drop, migrate (no seed)
- *
- * "Drop everything" = DROP SCHEMA public CASCADE + CREATE SCHEMA public. This removes
- * all tables, types, extensions and data, and still works while pgAdmin is connected
- * (dropping the whole database would fail then).
+ * DEVELOPMENT ONLY: drop everything, migrate, seed.
+ *   npm run db:reset             -> cipher_db
+ *   npm run db:reset -- --test   -> cipher_db_test (no seed)
+ * Drops the public schema rather than the database, so it works while pgAdmin is connected.
  */
 
 const { Client } = require('pg');

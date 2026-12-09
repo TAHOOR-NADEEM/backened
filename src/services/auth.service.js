@@ -13,8 +13,7 @@ const BCRYPT_COST = 12;
 const INVALID_CREDENTIALS_MESSAGE = 'Incorrect email or password. Please try again.';
 const EMAIL_TAKEN_MESSAGE = 'This email is already registered. Try logging in.';
 
-// Compared against when the email is unknown, so a miss costs the same time as a hit
-// (stops attackers from discovering accounts by timing).
+// Compared when the email is unknown, so timing does not reveal accounts.
 let dummyHashPromise;
 const dummyHash = () => {
   dummyHashPromise ??= bcrypt.hash('cipher-timing-equaliser', BCRYPT_COST);
@@ -24,10 +23,7 @@ const dummyHash = () => {
 const invalidCredentials = () =>
   new AppError(401, ERROR_CODES.INVALID_CREDENTIALS, INVALID_CREDENTIALS_MESSAGE);
 
-/**
- * A1 login for app users. Email is already trimmed + lower-cased by the validator.
- * @returns {Promise<{ user: object, tokens: object }>}
- */
+/** A1 */
 async function login({ email, password }, meta) {
   const { rows } = await db.query(
     `SELECT id, password_hash, role, status FROM accounts WHERE lower(email) = $1`,
@@ -63,21 +59,14 @@ async function isEmailAvailable(email) {
   return rowCount === 0;
 }
 
-/**
- * A3 register. Requires the emailVerificationToken from POST /auth/email-otp/verify for the
- * same email (403 EMAIL_NOT_VERIFIED / VERIFICATION_EXPIRED otherwise).
- * One transaction: the token's jti (single use), accounts (is_verified TRUE), user_profiles,
- * 2 emergency_contacts, user_permissions, wallets (0), subscriptions ('none'), then the
- * refresh token.
- */
+/** A3. Needs the email verification token; everything is created in one transaction. */
 async function register(input, meta) {
   assertTwoContacts(input.emergencyContacts);
-  // Before the email check, so the endpoint does not reveal registered emails to callers
-  // who never proved they own one.
+  // Before the email check, so unverified callers cannot probe registered emails.
   const verified = verificationToken.check(input.emailVerificationToken, input.email);
   await verificationToken.assertUnused(verified);
 
-  // Fast, friendly check; the unique index still guards against races below.
+  // The unique index still guards against races below.
   if (!(await isEmailAvailable(input.email))) throw emailTaken();
 
   const passwordHash = await bcrypt.hash(input.password, BCRYPT_COST);
@@ -128,7 +117,7 @@ async function register(input, meta) {
   } catch (err) {
     if (err.code === '23505' && err.constraint === 'accounts_email_uq') throw emailTaken();
     if (err.code === '23505' && err.constraint === 'user_profiles_cnic_key') {
-      // The spec has no dedicated code for a duplicate CNIC; report it as a field error.
+      // The spec has no code for a duplicate CNIC: field error.
       throw new AppError(400, ERROR_CODES.VALIDATION_ERROR, 'This CNIC is already registered.', {
         cnic: 'This CNIC is already registered',
       });

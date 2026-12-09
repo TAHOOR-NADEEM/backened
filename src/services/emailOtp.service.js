@@ -1,24 +1,9 @@
 'use strict';
 
 /**
- * Email OTP before sign-up (email OTP handoff, Dec 2026).
- * purpose 'signup': app sign-up (POST /auth/email-otp/send + /verify, then A3).
- * purpose 'ngo_signup': web portal NGO sign-up (POST /web/auth/ngo/signup/send-otp +
- * /verify-otp, then W2). Same rules for both; codes and tokens are kept per purpose, the
- * 5-sends-per-15-minutes limit counts all sends to an email. The verify errors differ per
- * flow: the app keeps the handoff's codes, the NGO flow follows the portal's API_CONTRACT.md
- * (user decision, Dec 2026), see VERIFY_ERRORS.
- *
- *   sendCode   POST /auth/email-otp/send:   6-digit code from crypto.randomInt, only its
- *              HMAC-SHA256 (OTP_SECRET) stored, one live code per email + purpose (a new
- *              code replaces the old one), 60 s between sends, 5 sends per email per 15 min
- *              (429 with Retry-After).
- *   verifyCode POST /auth/email-otp/verify: constant-time compare, 5 wrong tries lock the
- *              code, a correct code is deleted (works once) and returns a verification
- *              token for A3 (see emailVerificationToken.service).
- *
- * The plain code is never logged, returned or stored. (EMAIL_MODE=console prints emails in
- * the dev terminal: that is the dev "inbox", not a log.)
+ * Email OTP before sign-up. purpose 'signup' (app, then A3) or 'ngo_signup' (portal, then W2).
+ * Only the code's HMAC is stored; one live code per email + purpose. 60 s between sends and
+ * 5 per email per 15 min (all purposes). 5 wrong tries lock the code; a correct code works once.
  */
 
 const crypto = require('node:crypto');
@@ -41,7 +26,7 @@ const tooMany = (message, retryAfter) =>
 const attemptsLeft = (left) => `Incorrect code. ${left} attempt${left === 1 ? '' : 's'} left.`;
 const RESEND_HINT = 'Tap "Resend code" to get a new one.';
 
-/** Verify errors per flow: the app's (email OTP handoff) and the portal's (API_CONTRACT.md). */
+/** Verify errors per flow: app = handoff codes, ngo_signup = portal API_CONTRACT.md. */
 const VERIFY_ERRORS = {
   signup: {
     not_found: () =>
@@ -60,17 +45,13 @@ const VERIFY_ERRORS = {
   },
 };
 
-/**
- * @param {{ email: string, purpose: 'signup'|'ngo_signup' }} input  email already normalised
- * @returns {Promise<{ message: string, expiresIn: number, resendAfter: number }>}
- */
 async function sendCode({ email, purpose }) {
   const { ttlSeconds, resendSeconds, sendsPerEmail, sendsWindowSeconds } = config.otp;
   const code = newCode();
   const codeHash = hashCode(code);
 
   await db.withTransaction(async (client) => {
-    // Serialise sends for one email, so two quick taps cannot both pass the 60 s check.
+    // Serialise sends per email, so two quick taps cannot both pass the 60 s check.
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`email-otp:${purpose}:${email}`]);
 
     const taken = await client.query('SELECT 1 FROM accounts WHERE lower(email) = $1', [email]);
@@ -129,10 +110,6 @@ async function sendCode({ email, purpose }) {
   };
 }
 
-/**
- * @param {{ email: string, code: string, purpose: 'signup'|'ngo_signup' }} input  email already normalised
- * @returns {Promise<{ verificationToken: string }>}
- */
 async function verifyCode({ email, code, purpose }) {
   const { maxAttempts } = config.otp;
 

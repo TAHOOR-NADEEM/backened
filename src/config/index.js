@@ -15,10 +15,7 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32, 'must be at least 32 characters'),
   ADMIN_INVITE_CODE: z.string().min(1),
   WEB_ORIGIN: z.string().url(),
-  // Password reset links (src/utils/resetPageUrl.js). 'auto' (development only) = this backend's
-  // temporary page at this PC's current LAN IP.
-  //   APP_RESET_URL: app users (opened on the phone). Default auto.
-  //   WEB_RESET_URL: NGO / admin accounts (the web portal's page). Default <WEB_ORIGIN>/reset-password.
+  // Reset links: APP_RESET_URL for app users, WEB_RESET_URL for NGO/admin (see utils/resetPageUrl).
   APP_RESET_URL: z.union([z.literal('auto'), z.string().url()]).default('auto'),
   WEB_RESET_URL: z.union([z.literal('auto'), z.string().url()]).optional(),
   STORAGE_DRIVER: z.enum(['local']).default('local'),
@@ -32,14 +29,13 @@ const envSchema = z.object({
   SMTP_SECURE: z.enum(['true', 'false']).default('false'),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
-  // Email OTP before sign-up: HMAC key for stored codes, and the key for verification tokens.
   OTP_SECRET: z.string().min(32, 'must be at least 32 characters'),
   EMAIL_VERIFY_SECRET: z.string().min(32, 'must be at least 32 characters'),
   OTP_TTL_SECONDS: z.coerce.number().int().positive().default(600),
   OTP_RESEND_SECONDS: z.coerce.number().int().nonnegative().default(60),
   OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
 }).superRefine((e, ctx) => {
-  // Each key must be different, so a verification token can never pass as a login token.
+  // Different keys, so a verification token can never pass as a login token.
   const secrets = [e.JWT_ACCESS_SECRET, e.OTP_SECRET, e.EMAIL_VERIFY_SECRET];
   if (new Set(secrets).size !== secrets.length) {
     ctx.addIssue({
@@ -68,7 +64,6 @@ if (!parsed.success) {
   const details = parsed.error.issues
     .map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`)
     .join('\n');
-  // Fail fast: the app cannot run with a broken configuration.
   throw new Error(`Invalid environment configuration (check your .env file):\n${details}`);
 }
 
@@ -96,7 +91,7 @@ const config = Object.freeze({
     ttlSeconds: env.OTP_TTL_SECONDS,
     resendSeconds: env.OTP_RESEND_SECONDS,
     maxAttempts: env.OTP_MAX_ATTEMPTS,
-    // 5 codes per email per 15 minutes, app and NGO sign-up together (portal contract).
+    // Shared by app and NGO sign-up.
     sendsPerEmail: 5,
     sendsWindowSeconds: 15 * 60,
     sendsPerIpPerHour: 20,
@@ -104,8 +99,7 @@ const config = Object.freeze({
   }),
   storage: Object.freeze({
     driver: env.STORAGE_DRIVER,
-    // Tests never touch the real uploads/ folder; their files go to a temp dir that
-    // tests/globalTeardown.js deletes.
+    // Tests use a temp dir (deleted by tests/globalTeardown.js).
     uploadDir: isTest
       ? path.join(os.tmpdir(), 'cipher-backend-test-uploads')
       : path.resolve(__dirname, '../..', env.UPLOAD_DIR),

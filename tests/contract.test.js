@@ -1,13 +1,8 @@
 'use strict';
 
 /**
- * Contract test (spec sections 2, 4-7, 9): walks all 35 in-scope checklist endpoints (31 from the
- * spec, the 2 app email OTP endpoints E1 send / E2 verify, and the 2 NGO sign-up OTP endpoints
- * WE1 send-otp / WE2 verify-otp; B1 SOS trigger and C8 SOS recording upload are out of scope)
- * in one flow and
- * checks every success body against the exact key sets of the spec objects, plus the global
- * rules: camelCase keys, optional values present as null (exact key sets), dates ISO with Z,
- * money as numbers, no secrets. Also: envelope on framework errors, no N+1 in alert lists.
+ * Walks all 35 in-scope endpoints (spec + E1/E2 app OTP + WE1/WE2 NGO OTP; B1 and C8 are out
+ * of scope) and checks every body against the spec's exact key sets and global rules.
  */
 
 const crypto = require('node:crypto');
@@ -39,7 +34,7 @@ const SHAPES = {
   Plan: ['id', 'name', 'price', 'currency', 'durationDays', 'durationLabel', 'benefits'],
   Payment: ['paymentId', 'status', 'amount', 'method', 'failureReason'],
   WebAccount: ['id', 'role', 'name', 'email', 'status', 'organization', 'createdAt', 'lastLoginAt'],
-  // Spec fields + portal sign-up details (migration 003, user decision).
+  // Spec fields + portal sign-up details (migration 003).
   Organization: ['name', 'registrationNumber', 'phone', 'city', 'province', 'address', 'website',
     'organizationType', 'yearEstablished', 'contactPersonDesignation', 'helplineNumber', 'is24x7',
     'operatingHours', 'languages', 'services', 'postalCode', 'coverageAreas', 'hasCertificate', 'approvedAt'],

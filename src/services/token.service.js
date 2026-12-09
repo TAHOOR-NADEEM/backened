@@ -1,10 +1,8 @@
 'use strict';
 
 /**
- * Access + refresh tokens (spec section 3).
- *   Access:  JWT HS256, 15 min, claims sub, role, iat, exp, jti.
- *   Refresh: random 64 bytes (hex). Only its SHA-256 hash is stored in refresh_tokens.
- *            All tokens from one login share a family_id (rotation / reuse detection).
+ * Access: JWT HS256, 15 min. Refresh: 64 random bytes, only the SHA-256 hash stored;
+ * tokens from one login share a family_id (reuse detection).
  */
 
 const crypto = require('node:crypto');
@@ -22,7 +20,6 @@ const JWT_ALGORITHM = 'HS256';
 
 const sha256Hex = (value) => crypto.createHash('sha256').update(value).digest('hex');
 
-/** @param {{ id: string, role: 'user'|'ngo'|'admin' }} account */
 function signAccessToken(account) {
   return jwt.sign({ role: account.role }, config.jwtAccessSecret, {
     algorithm: JWT_ALGORITHM,
@@ -32,17 +29,11 @@ function signAccessToken(account) {
   });
 }
 
-/**
- * Verify an access token.
- * Valid signature but past exp -> 401 TOKEN_EXPIRED (the app refreshes on this).
- * Anything else wrong -> 401 INVALID_TOKEN (the app logs out).
- * @returns {{ sub: string, role: string, jti: string, iat: number, exp: number }}
- */
+/** Expired -> 401 TOKEN_EXPIRED (app refreshes); anything else -> 401 INVALID_TOKEN (app logs out). */
 function verifyAccessToken(token) {
   let payload;
   try {
-    // jsonwebtoken checks the signature before exp, so TokenExpiredError
-    // is only thrown for tokens we really signed.
+    // The signature is checked before exp, so TokenExpiredError means a genuine token.
     payload = jwt.verify(token, config.jwtAccessSecret, { algorithms: [JWT_ALGORITHM] });
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
@@ -64,11 +55,7 @@ function invalidToken() {
   return new AppError(401, ERROR_CODES.INVALID_TOKEN, 'Your session is not valid. Please log in again.');
 }
 
-/**
- * Create and store a refresh token. Returns the raw token (only ever sent to the client).
- * @param {{ query: Function }} db pool or transaction client
- * @param {{ accountId: string, client: 'mobile'|'web', familyId?: string, userAgent?: string|null, ip?: string|null }} opts
- */
+/** Stores the hash; returns the raw token. */
 async function createRefreshToken(db, { accountId, client, familyId, userAgent, ip }) {
   const ttl = REFRESH_TOKEN_TTL_SEC[client];
   if (!ttl) throw new Error(`Unknown refresh token client "${client}"`);
@@ -90,18 +77,14 @@ async function createRefreshToken(db, { accountId, client, familyId, userAgent, 
   return raw;
 }
 
-/** Keep only values Postgres INET accepts; drop anything odd rather than fail the login. */
+/** Drop values INET would reject rather than fail the login. */
 function normaliseIp(ip) {
   if (!ip || typeof ip !== 'string') return null;
   const value = ip.trim();
   return /^[0-9a-fA-F:.]+$/.test(value) ? value : null;
 }
 
-/**
- * Issue a full token pair. Without familyId a new family starts (login/register);
- * pass the old token's familyId when rotating (refresh).
- * Returns { accessToken, refreshToken, accessTokenExpiresIn }.
- */
+/** Without familyId a new family starts (login); pass it when rotating. */
 async function issueTokens(db, account, { client, userAgent, ip, familyId }) {
   const refreshToken = await createRefreshToken(db, {
     accountId: account.id,
@@ -117,7 +100,6 @@ async function issueTokens(db, account, { client, userAgent, ip, familyId }) {
   };
 }
 
-/** Request metadata stored with the refresh token. */
 function requestMeta(req) {
   return { userAgent: req.get('user-agent') || null, ip: req.ip || null };
 }

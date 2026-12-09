@@ -9,8 +9,7 @@ const evidenceRoutes = require('./evidence.routes');
 const walletRoutes = require('./wallet.routes');
 const webRoutes = require('./web.routes');
 
-// Everything here is mounted under /api/v1 in app.js.
-// Upcoming (spec section 9): webAuth, users, alerts, evidence, wallet, subscription, payments.
+// Mounted at /api/v1.
 const router = Router();
 
 router.use('/health', healthRoutes);

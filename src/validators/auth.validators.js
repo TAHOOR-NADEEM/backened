@@ -36,13 +36,11 @@ const registerBody = z.object({
     { error: 'Permissions are required' },
   ),
   faceEnrolled: f.bool('Face enrolment'),
-  // From POST /auth/email-otp/verify. Never a 400: a missing or malformed token is checked
-  // by the service and answers 403 EMAIL_NOT_VERIFIED (email OTP handoff).
+  // Never a 400: a missing or malformed token gets 403 EMAIL_NOT_VERIFIED from the service.
   emailVerificationToken: z.string().trim().max(4096).optional().catch(undefined),
 });
 
-// POST /auth/email-otp/send and /verify. Only "signup" for now; the table keeps the
-// purpose so other flows can use it later.
+// POST /auth/email-otp/send and /verify
 const otpPurpose = z.literal('signup', { error: 'Purpose must be "signup"' });
 
 const emailOtpSendBody = z.object({
@@ -68,7 +66,7 @@ const refreshTokenBody = z.object({
     .max(512, 'Refresh token is not valid'),
 });
 
-// A4 POST /auth/forgot-password (client only changes the email wording; defaults to mobile)
+// A4 POST /auth/forgot-password (client only changes the email wording)
 const forgotPasswordBody = z.object({
   email: f.email,
   client: z.enum(['mobile', 'web'], { error: 'Client must be mobile or web' }).default('mobile'),

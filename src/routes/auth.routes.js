@@ -7,13 +7,13 @@ const { loginLimiter, forgotPasswordLimiter, emailOtpSendLimiter } = require('..
 const { requireAuth, ROLES } = require('../middleware/requireAuth');
 const v = require('../validators/auth.validators');
 
-// Mounted at /api/v1/auth
+// /api/v1/auth
 const router = Router();
 
 router.post('/login', loginLimiter, validate({ body: v.loginBody }), authController.login); // A1
 router.post('/check-email', validate({ body: v.checkEmailBody }), authController.checkEmail); // A2
 router.post('/register', validate({ body: v.registerBody }), authController.register); // A3
-// Email OTP before sign-up (handoff, Dec 2026). Per-email limits live in emailOtp.service.
+// Email OTP before sign-up (handoff)
 router.post(
   '/email-otp/send',
   emailOtpSendLimiter,

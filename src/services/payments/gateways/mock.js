@@ -1,14 +1,8 @@
 'use strict';
 
 /**
- * Mock payment gateway (PAYMENT_GATEWAY=mock). Charges nothing. Rules, so the frontend can
- * test every Payment screen (only card payments are enabled right now):
- *   cardLast4 0000 -> declined (failed)
- *   cardLast4 9999 -> gateway outage (throws -> 502 GATEWAY_ERROR)
- *   anything else  -> success
- * The accountNumber rules (ending 0000 / 9999) apply to JazzCash/Easypaisa if they are
- * switched on again (validators/payments.validators.js ENABLED_METHODS).
- * Tests can override the outcome with setMockCharge().
+ * Charges nothing. cardLast4 (or accountNumber ending) 0000 -> declined, 9999 -> outage (502),
+ * anything else -> success.
  */
 
 const crypto = require('node:crypto');
@@ -37,8 +31,6 @@ function setMockCharge(fn) {
   override = fn;
 }
 
-// The mock cannot charge a stored card later, so auto-renewals cannot be billed:
-// subscriptions simply expire at expiresAt (see jobs/subscriptionExpiry.js).
 const supportsRenewals = false;
 
 module.exports = { name: 'mock', charge, setMockCharge, DECLINED_REASON, supportsRenewals };

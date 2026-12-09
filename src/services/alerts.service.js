@@ -1,15 +1,6 @@
 'use strict';
 
-/**
- * SOS alert history: C11 list, C12 details.
- *
- * Triggering an SOS (spec B1) is out of scope for this project: alerts exist only as
- * history (seeded by scripts/seed.js, or inserted directly by tests).
- *
- * SosAlert (spec section 5):
- * { id, createdAt, triggerType, channel, status, recipients: [{ name, phone, status }],
- *   location: { lat, lng, address } | null, message, smsCost, evidenceId }
- */
+/** SOS alert history (C11, C12). B1 is out of scope: alerts come from the seed or tests. */
 
 const db = require('../db');
 const AppError = require('../utils/AppError');
@@ -21,7 +12,6 @@ const DEFAULT_PAGE_SIZE = 50;
 
 const notFound = () => new AppError(404, ERROR_CODES.NOT_FOUND, 'This alert was not found.');
 
-// ------------------------------------------------------------------ mapping
 
 const ALERT_COLUMNS = `id, created_at, trigger_type, channel, status, latitude, longitude,
                        location_address, message, sms_cost`;
@@ -44,13 +34,12 @@ function toAlert(row, recipients, evidenceId) {
   };
 }
 
-/** Map alert rows to SosAlerts, loading recipients and evidence ids in 2 queries (no N+1). */
+/** Recipients and evidence ids in 2 queries (no N+1). */
 async function hydrateAlerts(executor, rows) {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const [recipientsRes, evidenceRes] = await Promise.all([
-    // Recipient ids are uuidv7 (time-ordered) and inserted in slot order, so ORDER BY id
-    // returns them as slot 1, slot 2.
+    // uuidv7 ids inserted in slot order, so ORDER BY id = slot order.
     executor.query(
       'SELECT alert_id, name, phone, status FROM alert_recipients WHERE alert_id = ANY($1) ORDER BY id',
       [ids],
@@ -68,7 +57,6 @@ async function hydrateAlerts(executor, rows) {
   return rows.map((row) => toAlert(row, recipientsByAlert.get(row.id), evidenceByAlert.get(row.id)));
 }
 
-/** One SosAlert of the user, or null. */
 async function buildAlert(alertId, userId, executor = db) {
   const { rows } = await executor.query(
     `SELECT ${ALERT_COLUMNS} FROM sos_alerts WHERE id = $1 AND user_id = $2`,
@@ -78,12 +66,8 @@ async function buildAlert(alertId, userId, executor = db) {
   return alert ?? null;
 }
 
-// ------------------------------------------------------------------ C11 / C12
 
-/**
- * C11: newest first, keyset pagination by (created_at, id).
- * @returns {Promise<{ alerts: object[], nextCursor: string|null }>}
- */
+/** C11: newest first, keyset pagination by (created_at, id). */
 async function listAlerts(userId, { limit = DEFAULT_PAGE_SIZE, cursor = null } = {}) {
   const params = [userId];
   let after = '';
@@ -115,7 +99,7 @@ async function listAlerts(userId, { limit = DEFAULT_PAGE_SIZE, cursor = null } =
   };
 }
 
-/** C12: { alert, evidence | null }; another user's alert is 404 (never 403). */
+/** C12. Another user's alert is 404, never 403. */
 async function getAlertDetails(userId, alertId) {
   const alert = await buildAlert(alertId, userId);
   if (!alert) throw notFound();

@@ -2,11 +2,7 @@
 
 const db = require('../db');
 
-/**
- * The User object from spec section 4, in the spec's key order.
- * accounts (id, email, is_verified, created_at) + user_profiles (the rest).
- * Never includes the password hash.
- */
+/** The spec section 4 User, in the spec's key order. */
 const USER_SQL = `
   SELECT a.id,
          p.full_name,
@@ -25,7 +21,6 @@ const USER_SQL = `
     JOIN user_profiles p ON p.account_id = a.id
    WHERE a.id = $1`;
 
-/** Shape a joined accounts + user_profiles row as the API User. */
 function toUser(row) {
   if (!row) return null;
   return {
@@ -45,11 +40,7 @@ function toUser(row) {
   };
 }
 
-/**
- * Load the API User for an account, or null if it has no user profile.
- * @param {string} accountId
- * @param {{ query: Function }} [executor] pool (default) or a transaction client
- */
+/** null if the account has no user profile. Pass the transaction client inside one. */
 async function buildUser(accountId, executor = db) {
   const { rows } = await executor.query(USER_SQL, [accountId]);
   return toUser(rows[0]);

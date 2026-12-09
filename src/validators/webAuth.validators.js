@@ -96,9 +96,7 @@ const ngoSignupBody = z
     acceptTerms: mustAgree('you accept the terms'),
     confirmAccuracy: mustAgree('the information is accurate'),
     consentConfidentiality: mustAgree('you agree to keep survivor information confidential'),
-    // From POST /web/auth/ngo/signup/verify-otp. Never a 400: a missing or malformed token is
-    // checked by the service and answers 403 EMAIL_NOT_VERIFIED (same rule as A3).
-    // `verificationToken` (the verify-otp response key) is accepted as an alias.
+    // Never a 400 (403 from the service, as in A3). `verificationToken` is an alias.
     emailVerificationToken: z.string().trim().max(4096).optional().catch(undefined),
     verificationToken: z.string().trim().max(4096).optional().catch(undefined),
   })
@@ -127,9 +125,7 @@ const adminSignupBody = z.object({
     .max(200, 'Invite code is not valid'),
 });
 
-// NGO sign-up email OTP: POST /web/auth/ngo/signup/send-otp { email } and /verify-otp
-// { email, otp }, shaped like the portal's API_CONTRACT.md (W2a, W2b). Same code rules as the
-// app's /auth/email-otp/*. Other keys the portal sends (e.g. the rest of the form) are ignored.
+// W2a / W2b NGO sign-up OTP (portal API_CONTRACT.md). Extra keys are ignored.
 const ngoSignupSendOtpBody = z.object({
   email: f.email,
 });
@@ -142,7 +138,7 @@ const ngoSignupVerifyOtpBody = z.object({
     .regex(/^\d{6}$/, 'Enter the 6-digit code'), // a string, so leading zeros survive
 });
 
-// /web/auth/forgot-password (alias of A4 for the portal; client defaults to web)
+// /web/auth/forgot-password: A4 alias, client defaults to web
 const webForgotPasswordBody = z.object({
   email: f.email,
   client: z.enum(['mobile', 'web'], { error: 'Client must be mobile or web' }).default('web'),

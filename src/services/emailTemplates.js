@@ -1,18 +1,11 @@
 'use strict';
 
-/**
- * Email bodies. Every template returns { subject, text, html }:
- * `html` for normal mail clients, `text` as the plain-text fallback.
- * Keep the HTML simple (inline styles, tables) so it renders in Gmail/Outlook.
- */
+/** Templates return { subject, text, html }. Simple inline-styled HTML, so Gmail/Outlook render it. */
 
 const escapeHtml = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-/**
- * Password reset (A4).
- * @param {{ link: string, forAppUser: boolean, ttlMinutes: number }} opts
- */
+/** A4 */
 function passwordResetEmail({ link, forAppUser, ttlMinutes }) {
   const subject = 'Reset your Cipher password';
   const afterReset = forAppUser
@@ -63,10 +56,7 @@ function passwordResetEmail({ link, forAppUser, ttlMinutes }) {
   return { subject, text, html };
 }
 
-/**
- * Sign-up verification code (POST /auth/email-otp/send). No name or personal details.
- * @param {{ code: string, ttlMinutes: number }} opts
- */
+/** Sign-up code. No name or personal details. */
 function signupOtpEmail({ code, ttlMinutes }) {
   const subject = 'Your Cipher verification code';
   const ignore = "If you didn't try to sign up for Cipher, you can ignore this email.";

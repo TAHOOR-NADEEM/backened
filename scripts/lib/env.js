@@ -5,10 +5,7 @@ const dotenv = require('dotenv');
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
 
-/**
- * Which database a CLI script should act on.
- * Default: DATABASE_URL (cipher_db). With --test: TEST_DATABASE_URL (cipher_db_test).
- */
+/** DATABASE_URL, or TEST_DATABASE_URL with --test. */
 function targetFromArgs(argv = process.argv.slice(2)) {
   const useTest = argv.includes('--test');
   const varName = useTest ? 'TEST_DATABASE_URL' : 'DATABASE_URL';
@@ -21,7 +18,6 @@ function dbNameOf(connectionString) {
   return decodeURIComponent(new URL(connectionString).pathname.replace(/^\//, ''));
 }
 
-/** Friendly hint for common connection errors. */
 function hintFor(err) {
   if (err.code === '28P01') return 'Wrong postgres password in .env.';
   if (err.code === '3D000') return 'Database does not exist. Run: npm run db:create (or db:create-test).';
@@ -29,7 +25,7 @@ function hintFor(err) {
   return null;
 }
 
-/** Standard CLI wrapper: run main(), print errors with a hint, set the exit code. */
+/** Run main(), print errors with a hint, set the exit code. */
 function runCli(main) {
   main().catch((err) => {
     console.error(`\nError: ${err.message}`);

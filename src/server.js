@@ -7,8 +7,7 @@ const { verifyEmailTransport } = require('./services/email.service');
 const { startJobs } = require('./jobs');
 const { resetPageUrl } = require('./utils/resetPageUrl');
 
-// 0.0.0.0 so the Android emulator (10.0.2.2) and phones on the same Wi-Fi can connect.
-// Express 5 calls the listen callback with an error too (e.g. port in use).
+// 0.0.0.0 so the emulator (10.0.2.2) and phones on the same Wi-Fi can connect.
 const server = app.listen(config.port, config.host, (err) => {
   if (err) {
     console.error(`Failed to start server: ${err.message}`);
@@ -22,7 +21,7 @@ const server = app.listen(config.port, config.host, (err) => {
   const auto = (v) => (v === 'auto' ? ' (auto: follows the current IP of this PC)' : '');
   console.log(`Reset links, app users: ${resetPageUrl({ audience: 'app' })}${auto(config.appResetUrl)}`);
   console.log(`Reset links, NGO/admin: ${resetPageUrl({ audience: 'web' })}${auto(config.webResetUrl)}`);
-  // Check SMTP in the background; a failure only logs a warning.
+  // A failure only logs a warning.
   verifyEmailTransport();
   jobs = startJobs();
 });

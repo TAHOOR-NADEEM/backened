@@ -1,15 +1,9 @@
 'use strict';
 
 /**
- * C18 POST /payments: wallet top-ups and subscription purchases.
- *
- * Flow: payments row (pending) -> gateway charge -> ONE transaction that records the
- * result (finalizePayment). Declined payments are a normal 200 answer and are recorded
- * as a failed wallet transaction. A gateway crash is 502 GATEWAY_ERROR.
- *
- * Idempotency-Key (optional header, uuid): the same key from the same user returns the
- * first payment's result and never charges again. A Postgres advisory lock on
- * (user, key) makes parallel double-taps wait for the first one instead of racing.
+ * C18: pending payments row -> gateway charge -> finalizePayment (one transaction).
+ * Declined = normal 200; gateway crash = 502. Same Idempotency-Key + user returns the first
+ * result; an advisory lock makes parallel double taps wait instead of racing.
  */
 
 const db = require('../db');
@@ -25,7 +19,6 @@ const GATEWAY_DOWN_MESSAGE = 'The payment service is not available right now. Pl
 
 const paisa = (amount) => Math.round(Number(amount) * 100);
 
-/** payments row -> API payment object */
 const toPayment = (row) => ({
   paymentId: row.id,
   status: row.status,
@@ -34,7 +27,6 @@ const toPayment = (row) => ({
   failureReason: row.failure_reason ?? null,
 });
 
-/** 200 body: { payment, wallet, subscription } */
 async function paymentResponse(userId, paymentRow) {
   const [wallet, subscription] = await Promise.all([
     buildWallet(userId),
@@ -48,13 +40,7 @@ async function loadPayment(executor, paymentId) {
   return rows[0];
 }
 
-/**
- * Record a gateway result, in ONE transaction. Safe to call twice (C18 and a webhook):
- * only a payment that is still 'pending' is changed.
- * @param {string} paymentId
- * @param {{ status: 'success'|'failed'|'pending', gatewayRef?: string|null, failureReason?: string|null }} result
- * @returns {Promise<boolean>} true when the payment was updated
- */
+/** Apply a gateway result. Safe to call twice (C18 + webhook): only 'pending' payments change. */
 async function finalizePayment(paymentId, result) {
   return db.withTransaction(async (tx) => {
     const { rows } = await tx.query('SELECT * FROM payments WHERE id = $1 FOR UPDATE', [paymentId]);
@@ -90,9 +76,7 @@ async function finalizePayment(paymentId, result) {
         const plan = await subscriptionService.getPurchasablePlan(tx);
         if (!plan) throw new Error('No active subscription plan to activate');
         await subscriptionService.activatePaidPeriod(tx, p.user_id, { ...plan, price: amount });
-        // History row only: the subscription was paid through the gateway (JazzCash /
-        // Easypaisa / card), NOT from the SOS wallet, so the wallet balance is left
-        // unchanged. The negative amount shows it as money spent on the wallet screen.
+        // History row only: paid via the gateway, not the wallet, so the balance is unchanged.
         await tx.query(
           `INSERT INTO wallet_transactions (user_id, type, amount, status, method, description, payment_id)
            VALUES ($1, 'subscription', $2, 'success', $3, $4, $5)`,
@@ -175,8 +159,7 @@ async function processPayment(userId, input, idempotencyKey) {
     });
   } catch (err) {
     console.error(`[payments] ${gateway.gatewayName} failed for payment ${payment.id}: ${err.message}`);
-    // The mock (and a gateway that answered with an error) charged nothing: close the attempt.
-    // With a real async gateway, reconcile unknown outcomes via its webhook/status API.
+    // Nothing was charged: close the attempt. A real async gateway would reconcile via its webhook.
     await db.query(
       `UPDATE payments SET status = 'failed', failure_reason = $1, completed_at = now()
         WHERE id = $2 AND status = 'pending'`,
@@ -189,13 +172,7 @@ async function processPayment(userId, input, idempotencyKey) {
   return paymentResponse(userId, await loadPayment(db, payment.id));
 }
 
-/**
- * C18 entry point.
- * @param {string} userId
- * @param {{ amount: number, purpose: string, method: string, accountNumber: string|null,
- *           cardLast4: string|null, gatewayToken: string|null }} input validated body
- * @param {string|null} idempotencyKey
- */
+/** C18 */
 async function createPayment(userId, input, idempotencyKey) {
   if (!idempotencyKey) return processPayment(userId, input, null);
 

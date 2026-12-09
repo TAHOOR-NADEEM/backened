@@ -1,9 +1,6 @@
 'use strict';
 
-/**
- * Wallet (C13), subscription (C14-C17) and payments (C18).
- * Each router is mounted under /api/v1 in routes/index.js. App users only.
- */
+// Wallet (C13), subscription (C14-C17), payments (C18). App users only.
 
 const { Router } = require('express');
 const c = require('../controllers/wallet.controller');

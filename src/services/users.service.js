@@ -1,8 +1,6 @@
 'use strict';
 
-/**
- * Profile & settings for the logged-in app user (spec section 6, C1-C5).
- */
+/** Profile & settings of the app user (C1-C5). */
 
 const db = require('../db');
 const AppError = require('../utils/AppError');
@@ -10,7 +8,7 @@ const ERROR_CODES = require('../utils/errorCodes');
 const { buildUser } = require('./user.service');
 const { listContacts, replaceContacts } = require('./emergencyContacts.service');
 
-// C2: API field -> user_profiles column (email lives in accounts and is handled separately).
+// C2: API field -> user_profiles column (email is in accounts).
 const PROFILE_COLUMNS = {
   fullName: 'full_name',
   age: 'age',
@@ -22,7 +20,7 @@ const PROFILE_COLUMNS = {
   cnic: 'cnic',
 };
 
-/** The token's account no longer exists (or is not an app user): end the session. */
+/** The token's account is gone: 401, so the app logs out. */
 const sessionGone = () =>
   new AppError(401, ERROR_CODES.INVALID_TOKEN, 'Your session is not valid. Please log in again.');
 
@@ -47,7 +45,6 @@ async function readPermissions(executor, userId) {
     'SELECT camera, microphone, helpline_sharing FROM user_permissions WHERE user_id = $1',
     [userId],
   );
-  // Every registered user has a row; fall back to "nothing allowed" just in case.
   return rows[0] ? toPermissions(rows[0]) : { camera: false, microphone: false, helplineSharing: false };
 }
 
@@ -67,7 +64,7 @@ async function getMe(userId) {
   return { user, emergencyContacts, permissions };
 }
 
-/** C2: partial update of the nine profile fields. */
+/** C2: partial update. */
 async function updateProfile(userId, changes) {
   try {
     return await db.withTransaction(async (tx) => {

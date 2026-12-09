@@ -1,10 +1,6 @@
 'use strict';
 
-/**
- * Reusable zod field schemas mirroring spec section 2 "Validation rules".
- * Strings are trimmed; emails are trimmed + lower-cased. Messages are shown
- * to end users under the matching input, so keep them short and friendly.
- */
+/** Spec section 2 field rules. Messages are shown to end users, so keep them short. */
 
 const { z } = require('zod');
 
@@ -27,11 +23,9 @@ const PHONE_REGEX = /^\+923\d{9}$/;
 // Min 8 chars, at least 1 uppercase, 1 lowercase, 1 digit, 1 symbol.
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
 
-/** "X is required" when missing/null, otherwise the type message. */
 const typeError = (label, typeMsg) => (iss) =>
   iss.input === undefined || iss.input === null ? `${label} is required` : typeMsg;
 
-/** Required, trimmed string with a length range. */
 const text = (label, min, max) =>
   z
     .string({ error: typeError(label, `${label} must be text`) })
@@ -96,10 +90,7 @@ const contactPhone = z
 
 const relationship = oneOf('Relationship', RELATIONSHIPS);
 
-/**
- * CNIC for partial updates (C2): missing = leave unchanged (undefined),
- * null / '' / whitespace = clear it (null), otherwise must match the format.
- */
+/** C2 CNIC: missing = unchanged, null / '' = clear it. */
 const cnicPatch = z.preprocess(
   (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
   z
@@ -110,10 +101,7 @@ const cnicPatch = z.preprocess(
     .optional(),
 );
 
-/**
- * One emergency contact (A3, C3). `id` is only meaningful for C3 (keeps an existing
- * contact); anything that is not a string is treated as "no id".
- */
+/** `id` only matters for C3 (keeps an existing contact). */
 const emergencyContact = z.object({
   id: z.preprocess((v) => (typeof v === 'string' ? v : undefined), z.string().optional()),
   slot: z.number({ error: 'Slot must be 1 or 2' }).int('Slot must be 1 or 2'),
@@ -122,10 +110,7 @@ const emergencyContact = z.object({
   relationship,
 });
 
-/**
- * List of contacts. The count / slots / duplicate-phone rules are checked in the
- * service and return 422 CONTACTS_COUNT (spec), so the length is not restricted here.
- */
+/** Count / slot / duplicate rules are in the service (422 CONTACTS_COUNT, not 400). */
 const emergencyContactList = (label) =>
   z.array(emergencyContact, {
     error: (iss) => (iss.input === undefined || iss.input === null
@@ -135,7 +120,7 @@ const emergencyContactList = (label) =>
 
 const GUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Section 2 pagination: optional ?limit (1-100, default 50) & ?cursor=<id>. */
+/** ?limit (1-100, default 50) & ?cursor=<id> */
 const paginationQuery = z.object({
   limit: z.coerce
     .number({ error: 'Limit must be a number' })

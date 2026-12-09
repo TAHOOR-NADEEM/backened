@@ -1,4 +1,4 @@
-// TEMPORARY reset page script (see index.html). Calls A5 on load and A6 on submit.
+// Reset page: A5 on load, A6 on submit. A separate file because the CSP blocks inline scripts.
 (function () {
   'use strict';
 

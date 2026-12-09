@@ -1,16 +1,12 @@
 'use strict';
 
-/**
- * Wallet object (spec section 6, C13): { balance, currency, transactions }.
- * transactions = latest 50, newest first.
- */
+/** Wallet (C13): balance + the 50 newest transactions. */
 
 const db = require('../db');
 const { toMoney, toIso } = require('../utils/mapper');
 
 const TRANSACTIONS_LIMIT = 50;
 
-/** wallet_transactions row -> { id, type, amount, status, method, description, createdAt } */
 const toTransaction = (row) => ({
   id: row.id,
   type: row.type,
@@ -21,10 +17,6 @@ const toTransaction = (row) => ({
   createdAt: toIso(row.created_at),
 });
 
-/**
- * @param {string} userId
- * @param {{ query: Function }} [executor] pool (default) or a transaction client
- */
 async function buildWallet(userId, executor = db) {
   const [walletRes, txRes] = await Promise.all([
     executor.query('SELECT balance, currency FROM wallets WHERE user_id = $1', [userId]),

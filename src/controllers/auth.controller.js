@@ -25,13 +25,13 @@ async function register(req, res) {
   return sendSuccess(res, result, { status: 201 });
 }
 
-// POST /auth/email-otp/send (email OTP handoff)
+// POST /auth/email-otp/send
 async function sendEmailOtp(req, res) {
   const result = await emailOtpService.sendCode(req.body);
   return sendSuccess(res, result);
 }
 
-// POST /auth/email-otp/verify (email OTP handoff)
+// POST /auth/email-otp/verify
 async function verifyEmailOtp(req, res) {
   const result = await emailOtpService.verifyCode(req.body);
   return sendSuccess(res, result);

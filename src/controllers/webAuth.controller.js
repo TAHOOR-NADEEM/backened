@@ -33,14 +33,14 @@ async function ngoSignup(req, res) {
   return sendSession(res, await webAuthService.ngoSignup(req.body, requestMeta(req), certificate), 201);
 }
 
-// W2a POST /web/auth/ngo/signup/send-otp -> { email, expiresIn, resendIn } (portal contract)
+// W2a POST /web/auth/ngo/signup/send-otp
 async function ngoSignupSendOtp(req, res) {
   const { email } = req.body;
   const sent = await emailOtpService.sendCode({ email, purpose: 'ngo_signup' });
   return sendSuccess(res, { email, expiresIn: sent.expiresIn, resendIn: sent.resendAfter });
 }
 
-// W2b POST /web/auth/ngo/signup/verify-otp -> { verificationToken, expiresIn } for W2
+// W2b POST /web/auth/ngo/signup/verify-otp
 async function ngoSignupVerifyOtp(req, res) {
   const { email, otp } = req.body;
   const { verificationToken } = await emailOtpService.verifyCode({ email, code: otp, purpose: 'ngo_signup' });
@@ -59,7 +59,7 @@ async function refresh(req, res) {
     setRefreshCookie(res, refreshToken);
     return sendSuccess(res, { tokens, account });
   } catch (err) {
-    // Any 401: the session is over, so make the browser forget the cookie too.
+    // Any 401 ends the session: clear the cookie too.
     if (err instanceof AppError && err.status === 401) clearRefreshCookie(res);
     throw err;
   }

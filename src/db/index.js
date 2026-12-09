@@ -3,11 +3,9 @@
 const { Pool, types } = require('pg');
 const config = require('../config');
 
-// DATE (oid 1082): keep as 'YYYY-MM-DD' instead of a local-midnight JS Date,
-// which would shift by the server's timezone when serialised.
+// DATE stays 'YYYY-MM-DD'; a JS Date would shift by the server's timezone.
 types.setTypeParser(1082, (value) => value);
-// NUMERIC (oid 1700) is left as a string on purpose; utils/mapper converts money
-// fields to Number at the API boundary (spec section 8).
+// NUMERIC stays a string; utils/mapper converts money to Number.
 
 const pool = new Pool({
   connectionString: config.databaseUrl,
@@ -19,27 +17,15 @@ const pool = new Pool({
 });
 
 pool.on('error', (err) => {
-  // An idle client errored (e.g. the DB restarted). The pool replaces it.
+  // Idle client error (e.g. DB restart); the pool replaces it.
   console.error('[db] idle client error:', err);
 });
 
-/**
- * Run a single query on the pool.
- * @param {string} text
- * @param {unknown[]} [params]
- */
 function query(text, params) {
   return pool.query(text, params);
 }
 
-/**
- * Run fn(client) inside BEGIN/COMMIT; ROLLBACK and rethrow on any error.
- * Every query that belongs to the transaction must use the given client.
- * Required by the spec for A3 (register), B1 (SOS) and C18 (payments).
- * @template T
- * @param {(client: import('pg').PoolClient) => Promise<T>} fn
- * @returns {Promise<T>}
- */
+/** Run fn(client) in BEGIN/COMMIT, ROLLBACK on error. All its queries must use `client`. */
 async function withTransaction(fn) {
   const client = await pool.connect();
   try {

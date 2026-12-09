@@ -1,12 +1,6 @@
 'use strict';
 
-/**
- * Web portal (NGO / admin), mounted at /api/v1/web.
- *   /web/auth/*  W1-W5 (the cipher_rt cookie is scoped to this path), plus the NGO sign-up
- *                email OTP: /auth/ngo/signup/send-otp and /verify-otp (W2 needs their token)
- *   /web/me      W6 (Bearer, ngo/admin; app users get 403 "Please use the Cipher mobile app")
- * Forgot/reset password: A4-A6 with client 'web' (+ the /web/auth/forgot-password alias).
- */
+// /api/v1/web: NGO / admin portal. The cipher_rt cookie is scoped to /web/auth.
 
 const { Router } = require('express');
 const c = require('../controllers/webAuth.controller');
@@ -29,7 +23,7 @@ function requireWebClientHeader(req, res, next) {
 const router = Router();
 
 router.post('/auth/login', webLoginLimiter, validate({ body: v.webLoginBody }), c.login); // W1
-// Email OTP before W2 (same rules as /auth/email-otp/*; per-email limits in emailOtp.service)
+// W2a / W2b: email OTP before W2
 router.post(
   '/auth/ngo/signup/send-otp',
   emailOtpSendLimiter,
@@ -37,7 +31,7 @@ router.post(
   c.ngoSignupSendOtp,
 );
 router.post('/auth/ngo/signup/verify-otp', validate({ body: v.ngoSignupVerifyOtpBody }), c.ngoSignupVerifyOtp);
-// W2: JSON, or multipart with the optional registrationCertificate file
+// W2
 router.post('/auth/ngo/signup', ngoSignupUpload, validate({ body: v.ngoSignupBody }), c.ngoSignup);
 router.post('/auth/admin/signup', validate({ body: v.adminSignupBody }), c.adminSignup); // W3
 router.post('/auth/refresh', requireWebClientHeader, c.refresh); // W4
